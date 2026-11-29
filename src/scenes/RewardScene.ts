@@ -26,7 +26,8 @@ import { bonus } from '../meta/meta';
 import type { RunBattleConfig } from '../run/encounters';
 import { card, titleStyle, textStyle, stat, resRow, panel } from '../ui/widgets';
 import { Button, toast } from '../ui/Button';
-import { openUpgradeChoice, levelLabel } from '../ui/upgradeUi';
+import { openUpgradeChoice, levelLabel, roleName, ROLE_TAG } from '../ui/upgradeUi';
+import { roleOf } from '../run/upgrades';
 import { levelUpUnit } from '../run/state';
 
 
@@ -372,6 +373,7 @@ export class RewardScene extends Phaser.Scene {
       ];
       const c = card(this, w / 2 + (i - 1) * 380, 580, {
         w: 320, h: 600, portrait: `portrait_${id}`, title: t(`unit.${id}`),
+        tag: roleName(roleOf(d)), tagColor: ROLE_TAG[roleOf(d)],   // unit group (v0.21.2, Ben)
         subtitle: owned ? t('reward.ownedUpgrade') : t('reward.tierCost', { tier: d.tier, cost: d.cost }),
         lines,
         disabled: !!owned && owned.level >= MAX_UNIT_LEVEL,
@@ -405,6 +407,7 @@ export class RewardScene extends Phaser.Scene {
     r.army.forEach((s, i) => {
       const c = card(this, w / 2 + (i - 1) * 380, 560, {
         w: 300, portrait: `portrait_${s.unitId}`, title: t(`unit.${s.unitId}`),
+        tag: roleName(roleOf(unitDef(s.unitId))), tagColor: ROLE_TAG[roleOf(unitDef(s.unitId))],
         subtitle: levelLabel(s),
         onClick: () => { r.army[i] = { unitId: id, alloc: s.alloc, level: 0, ups: [] }; rebalance(); save(); this.finish(); },
       });

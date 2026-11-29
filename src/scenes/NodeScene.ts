@@ -222,7 +222,7 @@ export class NodeScene extends Phaser.Scene {
       const full = r.army.length >= MAX_SLOTS;
       opts.push({
         label: t('shop.neutral', { unit: t(`unit.${id}`), tier: d.tier }),
-        hint: `${t('shop.neutralStack', { n: Math.max(1, Math.floor(r.leadership / d.cost)) })}${full ? ' · ' + t('shop.neutralReplace') : ''}`,
+        hint: `${roleName(roleOf(d))} · ${t('shop.neutralStack', { n: Math.max(1, Math.floor(r.leadership / d.cost)) })}${full ? ' · ' + t('shop.neutralReplace') : ''}`,
         price: cost, enabled: r.gold >= cost,
         action: () => {
           const hire = (slot: ArmySlot | null) => {

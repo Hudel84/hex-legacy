@@ -13,6 +13,11 @@ export const ROLE_COLOR: Record<Role, string> = {
   tank: '#9fc4ff', fighter: '#ff9f7a', ranged: '#a8e07a', mage: '#d4a8ff', support: '#ffe08a',
 };
 
+/** Darker role colours for the white-text pill on unit cards (draft, replace). */
+export const ROLE_TAG: Record<Role, number> = {
+  tank: 0x2f5a9a, fighter: 0xa0442a, ranged: 0x3f7a2a, mage: 0x6a3fa0, support: 0x8a6a12,
+};
+
 export const upgradeName = (id: string): string => t(`upg.${id}`);
 export const roleName = (r: Role): string => t(`role.${r}`);
 
