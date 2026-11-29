@@ -1116,12 +1116,12 @@ export class BattleScene extends Phaser.Scene {
   private async animCast(e: Extract<BattleEvent, { type: 'cast' }>): Promise<void> {
     const sp = SPELLS[e.spell];
     const hero = e.side === 'player' ? t(`hero.${this.cfg.playerHero}`) : this.cfg.enemyHero ? t(`hero.${this.cfg.enemyHero}`) : t('battle.enemyHero');
-    this.log(t('battle.log.cast', { hero, spell: spellName(e.spell) }));
+    this.log(e.echo ? t('battle.log.echo', { spell: spellName(e.spell) }) : t('battle.log.cast', { hero, spell: spellName(e.spell) }));
     this.updateSpellButton();
     const p = this.heroPos(e.side);
     const snd = SPELL_SND[e.spell] ?? (sp.element ? ELEMENT_FX[sp.element].snd : SCHOOL_SND[sp.school]);
     playSfx(this, `sp_${snd}_cast`, 0.8);
-    if (e.side === 'player' && !this.auto && this.time.now - this.lastSpellVoice > 20000) {
+    if (e.side === 'player' && !e.echo && !this.auto && this.time.now - this.lastSpellVoice > 20000) {
       this.lastSpellVoice = this.time.now;
       playVoice(this, this.cfg.playerHero, 'spell', 0.9);
     }

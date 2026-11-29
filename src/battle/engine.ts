@@ -1271,7 +1271,11 @@ export class Battle {
     return Math.max(1, Math.round(sp.cost * (1 - Math.min(0.8, m[`${sp.school}Cost`]))));
   }
   /** Talent mass upgrade of the spell's school: 'ally' spells on all allies, enemy spells on all enemies. */
-  massFor(side: Side, id: string): boolean {
+  /**
+   * Talent "echo" (school MassAlly/MassEnemy mods, rank 3): the spell is cast a second time on a random other valid
+   * target (v0.21.1; before it hit every target, which made the T3 mass spells pointless and magic too strong).
+   */
+  echoFor(side: Side, id: string): boolean {
     const sp = SPELLS[id];
     if (!sp) return false;
     const m = this.mods[side];
@@ -1279,7 +1283,7 @@ export class Battle {
     if (sp.target === 'enemy' || sp.target === 'area') return m[`${sp.school}MassEnemy`] > 0;
     return false;
   }
-  castsWithoutTarget(side: Side, id: string): boolean { return noTarget(SPELLS[id]?.target ?? '') || this.massFor(side, id); }
+  castsWithoutTarget(side: Side, id: string): boolean { return noTarget(SPELLS[id]?.target ?? ''); }
 
   /** Stacks an area spell hits when aimed at `t`: the target and every enemy next to it. */
   areaOf(side: Side, t: Stack): Stack[] {
@@ -1320,18 +1324,25 @@ export class Battle {
   /** Cast a hero spell. Does not end the active stack's turn. */
   cast(side: Side, id: string, target?: number): BattleEvent[] {
     if (!this.isLegalCast(side, id, target)) throw new Error(`illegal spell ${id} -> ${target}`);
-    const mass = this.massFor(side, id);
-    const all = mass ? this.spellTargets(side, id) : [];
     const cost = this.spellCost(side, id);
     if (cost === 0 && this.mods[side][`${SPELLS[id].school}Free`] > 0) this.freeUsed[side].add(SPELLS[id].school);
     this.mana[side] -= cost;
     this.castsDone[side]++;
     this.castThisRound[side] = this.castsDone[side] >= 1 + this.mods[side].extraCast;
-    const ev: BattleEvent[] = [{ type: 'cast', side, spell: id, target: mass ? undefined : target, mana: this.mana[side] }];
-    if (mass) {
-      // talent "mass" upgrade: the spell works on every valid target (area spells hit each target once)
-      for (const uid of all) if (this.stack(uid).count > 0) ev.push(...this.spellEffect(side, id, uid, this.spellLevel(side, id), true));
-    } else ev.push(...this.spellEffect(side, id, target, this.spellLevel(side, id)));
+    const ev: BattleEvent[] = [{ type: 'cast', side, spell: id, target, mana: this.mana[side] }];
+    ev.push(...this.spellEffect(side, id, target, this.spellLevel(side, id)));
+    if (this.echoFor(side, id)) {
+      // echo: once more on a random valid target, another one than the first if possible
+      const pool = this.spellTargets(side, id, true).filter((u) => this.stack(u).count > 0);   // already paid: no mana check
+      const others = pool.filter((u) => u !== target);
+      const from = others.length ? others : pool;
+      if (from.length) {
+        const u = from[Math.floor(this.random() * from.length)];
+        ev.push({ type: 'cast', side, spell: id, target: u, mana: this.mana[side], echo: true });
+        // only that one target: chains do not jump, area spells do not splash
+        ev.push(...this.spellEffect(side, id, u, this.spellLevel(side, id), true));
+      }
+    }
     this.checkEnd(ev);
     return ev;
   }
@@ -1499,14 +1510,12 @@ export class Battle {
         }
         return 0;
       };
-      if (this.massFor(side, slot.id)) {
-        const sc = targets.reduce((a, u) => a + score(u), 0);
-        if (!best || sc > best.score) best = { id: slot.id, target: undefined, score: sc };
-        continue;
-      }
+      const echo = this.echoFor(side, slot.id);
       const cands = noTarget(sp.target) ? [targets[0]] : targets;
       for (const uid of cands) {
-        const sc = score(uid);
+        // echo talent: plus the average of a random second target
+        const rest = echo ? targets.filter((u) => u !== uid) : [];
+        const sc = score(uid) + (rest.length ? rest.reduce((a, u) => a + score(u), 0) / rest.length : 0);
         if (!best || sc > best.score) best = { id: slot.id, target: noTarget(sp.target) ? undefined : uid, score: sc };
       }
     }
