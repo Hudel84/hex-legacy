@@ -1544,7 +1544,8 @@
     ],
     "sheet": "bosses/animated/anim_elite_rune_sentinel_idle_sheet_8x4.webp",
     "portrait": "ui/portraits/bosses/portrait_elite_rune_sentinel.webp",
-    "still": "bosses/elite_rune_sentinel.webp"
+    "still": "bosses/elite_rune_sentinel.webp",
+    "faceLeft": true
   },
   "elite_magma_salamander": {
     "faction": "neutral",
@@ -1565,7 +1566,9 @@
       "moltenHide"
     ],
     "sheet": "bosses/animated/anim_elite_magma_salamander_idle_sheet_8x4.webp",
-    "portrait": "ui/portraits/bosses/portrait_elite_magma_salamander.webp"
+    "portrait": "ui/portraits/bosses/portrait_elite_magma_salamander.webp",
+    "wide": true,
+    "feetY": 0.68
   },
   "boss_extra_corrupted_treant": {
     "faction": "neutral",
@@ -1755,7 +1758,7 @@
   "boss_final_void_god": {
     "faction": "neutral",
     "tier": 6,
-    "hp": 1700,
+    "hp": 4000,
     "atk": 26,
     "def": 22,
     "dmg": [

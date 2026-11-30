@@ -393,6 +393,7 @@
   "eff.lifesteal": "Units heal {v}% of the damage they deal",
   "eff.startShield": "{v} DEF during the first two turns",
   "eff.poison": "Melee hits poison ({v}% of the damage per turn)",
+  "eff.poisonShot": "Ranged hits poison ({v}% of the damage per turn)",
   "eff.cooldown": "Abilities recharge {v} round faster",
   "eff.round1Ini": "{v} initiative in round 1",
   "eff.vsBig": "{v}% damage against elites and bosses",
@@ -987,7 +988,7 @@
   "passiveName.frostHit": "Frost",
   "passive.frostHit": "Hits slow the target for 2 turns",
   "passiveName.voidCaller": "Call of the Void",
-  "passive.voidCaller": "Every second round void spawn or eye tentacles crawl out of the rift",
+  "passive.voidCaller": "Calls void spawn or eye tentacles from the rift at the start of every round",
   "biome.swamp_ruins": "Swamp Ruins",
   "biome.graveyard": "Cursed Graveyard",
   "biome.snowy_pass": "Snowy Pass",
@@ -1964,5 +1965,7 @@
   "shop.tipNote": "Compares the hero's values; effects are listed above.",
   "shop.kind.potion": "Potion",
   "shop.kind.scroll": "Scroll",
-  "shop.rowSell.touch": "Backpack – tap twice to sell (40 %)"
+  "shop.rowSell.touch": "Backpack – tap twice to sell (40 %)",
+  "reward.tipReward": "REWARD",
+  "skill.voidCall": "Rift of the Void"
 }

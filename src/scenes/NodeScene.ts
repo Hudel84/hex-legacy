@@ -18,6 +18,7 @@ import { rollItem, rollConsumable, sellPrice, ITEM_PRICE, ITEMS, CONSUMABLES, RA
 import { rollShop, refreshPrice, type ShopStock } from '../run/shop';
 import { stashItem, slotsFor, bagFull, beltFull, addConsumable, sellItem, addToBag, heroFaction } from '../run/state';
 import { holdInfo } from '../core/touch';
+import { itemCompare, tipBox } from '../ui/itemCompare';
 import { itemName, itemInfo, itemInfoBlock, itemIcon, consumableIcon, consumableName, consumableDesc, rarityName, loadItemAssets } from '../ui/itemUi';
 import { loadSpellIcons, spellName } from '../ui/spellUi';
 import { openUpgradeChoice, levelLabel, roleName, upgradeName } from '../ui/upgradeUi';
@@ -431,19 +432,13 @@ export class NodeScene extends Phaser.Scene {
     this.tip = c;
   }
 
-  private tipBox(w: number, h: number): Phaser.GameObjects.Graphics {
-    const bg = this.add.graphics();
-    bg.fillStyle(0x140d08, 0.97).fillRoundedRect(0, 0, w, h, 12).lineStyle(3, 0x8a6a2b, 1).strokeRoundedRect(0, 0, w, h, 12);
-    return bg;
-  }
-
   private textTip(title: string, color: string, lines: string[], x: number, y: number, where: 'above' | 'below'): void {
     this.hideTip();
     const c = this.add.container(0, 0);
     const tt = this.add.text(18, 14, title, { ...textStyle(26, color, true), wordWrap: { width: 480 } });
     const tx = this.add.text(18, 20 + tt.height, lines.join('\n'), { ...textStyle(21, '#efe3c8'), wordWrap: { width: 480 }, lineSpacing: 3 });
     const w = Math.max(tt.width, tx.width) + 36, h = tt.height + tx.height + 36;
-    c.add([this.tipBox(w, h), tt, tx]);
+    c.add([tipBox(this, w, h), tt, tx]);
     this.placeTip(c, w, h, x, y, where);
   }
 
@@ -453,53 +448,8 @@ export class NodeScene extends Phaser.Scene {
    */
   private itemTip(it: ItemInst, x: number, y: number, where: 'above' | 'below', owned = false): void {
     this.hideTip();
-    const r = run();
-    const fac = heroFaction();
-    const eqList = Object.values(r.equip ?? {}).filter((e): e is ItemInst => !!e);
-    const sets = setCounts(eqList);
-    const places = slotsFor(it);
-    // the item it would replace: a free place = nothing; rings: the weaker of the two
-    const worn = places.map((k) => r.equip?.[k] ?? null);
-    const free = worn.some((e) => !e);
-    const sum = (e: ItemInst) => Object.values(itemStats(e, fac)).reduce((a, v) => a + (v ?? 0), 0);
-    const replaced = free ? null : [...worn as ItemInst[]].sort((a, b) => sum(a) - sum(b))[0];
-    const BW = 420;
-    const c = this.add.container(0, 0);
-    const col1 = this.add.container(18, 14);
-    const h1 = itemInfoBlock(this, col1, 0, 30, BW, itemInfo(it, fac, ITEMS[it.id].set ? (sets[ITEMS[it.id].set!] ?? 0) + 1 : 0), 21);
-    col1.add(this.add.text(0, 0, t(owned ? 'shop.tipOwned' : 'shop.tipOffer'), textStyle(19, '#a89a80', true)));
-    const col2 = this.add.container(18 + BW + 30, 14);
-    let h2 = 30;
-    col2.add(this.add.text(0, 0, t('shop.tipWorn'), textStyle(19, '#a89a80', true)));
-    // a free place (also the second ring place): nothing is replaced
-    const shown = free ? [] : worn.filter((e): e is ItemInst => !!e);
-    if (!shown.length) {
-      col2.add(this.add.text(0, 30, t('shop.tipFree', { slot: t(`itemSlot.${ITEMS[it.id].slot}`) }), { ...textStyle(21, '#9fe39f'), wordWrap: { width: BW } }));
-      h2 = 60;
-    }
-    for (const e of shown) {
-      if (shown.length > 1 && e !== replaced) continue;   // two rings: show the one that would go
-      h2 += itemInfoBlock(this, col2, 0, h2, BW, itemInfo(e, fac, ITEMS[e.id].set ? sets[ITEMS[e.id].set!] ?? 0 : 0), 21) + 8;
-    }
-    // change of the hero's values (attack, defence, spell power, knowledge, leadership)
-    const a = itemStats(it, fac), b = replaced ? itemStats(replaced, fac) : {};
-    const diff = STAT_KEYS.map((k) => [k, (a[k] ?? 0) - (b[k] ?? 0)] as const).filter(([, v]) => v !== 0);
-    const top = Math.max(h1 + 30, h2) + 24;
-    const line = this.add.graphics();
-    line.lineStyle(2, 0x5a4a3a, 1).lineBetween(18, top, 18 + BW * 2 + 30, top);
-    const parts = diff.map(([k, v]) => `${v > 0 ? '+' : '−'}${Math.abs(v)} ${t(`stat.${k}`)}`);
-    const dt = this.add.text(18, top + 10, `${t('shop.tipChange')} ${parts.length ? parts.join(', ') : t('shop.tipNoChange')}`, {
-      ...textStyle(22, '#efe3c8', true), wordWrap: { width: BW * 2 + 20 },
-    });
-    // colour each part: green better, red worse
-    if (parts.length) {
-      const good = diff.every(([, v]) => v > 0), bad = diff.every(([, v]) => v < 0);
-      dt.setColor(good ? '#9fe39f' : bad ? '#e07a6a' : '#ffe9a8');
-    }
-    const note = this.add.text(18, top + 14 + dt.height, t('shop.tipNote'), { ...textStyle(17, '#a89a80'), wordWrap: { width: BW * 2 + 20 } });
-    const w = BW * 2 + 66, h = top + 24 + dt.height + note.height;
-    c.add([this.tipBox(w, h), col1, col2, line, dt, note]);
-    this.placeTip(c, w, h, x, y, where);
+    const { box, w, h } = itemCompare(this, it, t(owned ? 'shop.tipOwned' : 'shop.tipOffer'));
+    this.placeTip(box, w, h, x, y, where);
   }
 
   private rest(): void {

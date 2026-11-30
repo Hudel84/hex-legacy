@@ -95,7 +95,7 @@ export const PERKS: PerkDef[] = [
   T('luckyHorseshoe', 'lucky_horseshoe', 'common', { heroes: ['undead_hero_grave_robber'], run: { gold: 0.15 }, mods: { crit: 0.03 } }),
   // elves
   T('arrowRain', 'arrow_rain', 'rare', { heroes: ['elf_hero_ranger_leader'], mods: { ranged: 0.15, shots: 2 } }),
-  T('poisonArrows', 'poison_arrows', 'common', { heroes: ['elf_hero_ranger_leader'], mods: { poison: 0.15, ranged: 0.05 } }),
+  T('poisonArrows', 'poison_arrows', 'common', { heroes: ['elf_hero_ranger_leader'], mods: { poisonShot: 0.15, ranged: 0.05 } }),
   T('sniper', 'sniper', 'legendary', { heroes: ['elf_hero_ranger_leader'], mods: { markShots: 1, crit: 0.1 } }),
   T('herbalism', 'herbalism', 'common', { heroes: ['elf_hero_druid'], once: { knowledge: 1 }, mods: { regen: 0.04 } }),
   T('mightyAcorn', 'mighty_acorn', 'rare', { heroes: ['elf_hero_druid'], mods: { hp: 0.1, spellDmg: 0.1 } }),

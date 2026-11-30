@@ -582,7 +582,7 @@ export class BattleScene extends Phaser.Scene {
       this.anims.create({ key: animKey, frames: this.anims.generateFrameNumbers(sk, { start: 0, end: 31 }), frameRate: 8, repeat: -1 });
     }
     const fb = this.frameBox(sk, still);
-    const sprite = this.add.sprite(0, 6, sk, still ? undefined : 0).setOrigin(s.def.wide ? (fb.left + fb.right) / 2 : fb.feetX, fb.bottom);
+    const sprite = this.add.sprite(0, 6, sk, still ? undefined : 0).setOrigin(s.def.wide ? (fb.left + fb.right) / 2 : fb.feetX, s.def.feetY ?? fb.bottom);
     sprite.setData('fx', s.def.wide ? (fb.left + fb.right) / 2 : fb.feetX);
     // same visible size for every unit of a tier, no matter how much empty space its frames have
     const fw = still ? sprite.width : 320, fh = still ? sprite.height : 320;

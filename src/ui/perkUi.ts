@@ -8,7 +8,7 @@ import { FONT_BODY } from '../core/theme';
 export const RARITY_COLOR: Record<string, string> = { common: '#d9c7a0', rare: '#7ec8ff', legendary: '#ffb347', cursed: '#c77dff' };
 
 /** Values that read better with a sign in front (+15 % damage). */
-const UNSIGNED = new Set(['eff.splitShot', 'eff.regen', 'eff.lifesteal', 'eff.poison', 'eff.cooldown', 'eff.thorns']);
+const UNSIGNED = new Set(['eff.splitShot', 'eff.regen', 'eff.lifesteal', 'eff.poison', 'eff.poisonShot', 'eff.cooldown', 'eff.thorns']);
 
 export function perkLines(p: PerkDef): string[] {
   return effectParts(p).map(({ key, v }) => {

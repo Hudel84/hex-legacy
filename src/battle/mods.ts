@@ -17,6 +17,7 @@ export interface BaseMods {
   lifesteal: number;    // heal this share of damage dealt (can revive)
   startShield: number;  // DEF bonus for every stack during its first two turns
   poison: number;       // melee hits poison for this share of the damage per turn (0 = off)
+  poisonShot: number;   // ranged hits poison for this share of the damage per turn (v0.22.2: archery "Poisoned Arrows")
   cooldown: number;     // ability cooldown reduction (rounds)
   round1Ini: number;    // initiative bonus in round 1
   vsBig: number;        // damage against elites and bosses
@@ -75,7 +76,7 @@ export type SideMods = BaseMods & Record<SchoolModKey, number>;
 
 const BASE_ZERO: BaseMods = {
   dmg: 0, melee: 0, ranged: 0, taken: 0, hp: 0, ini: 0, speed: 0, shots: 0, counterDmg: 0, counters: 0,
-  splitShot: 0, firstStrike: 0, regen: 0, lifesteal: 0, startShield: 0, poison: 0, cooldown: 0, round1Ini: 0,
+  splitShot: 0, firstStrike: 0, regen: 0, lifesteal: 0, startShield: 0, poison: 0, poisonShot: 0, cooldown: 0, round1Ini: 0,
   vsBig: 0, executioner: 0, thorns: 0, crit: 0, critDmg: 0, morale: 0, undeadDmg: 0, spellDmg: 0, mana: 0,
   burn: 0, frost: 0, markShots: 0, furyMax: 0, pierceDef: 0,
   traps: 0, entangle: 0, breath: 0, regrow: 0, raise: 0, chill: 0, eruption: 0, imps: 0, bossRage: 0,

@@ -60,7 +60,7 @@ export const THEMES: ThemeDef[] = [
   ] },
   { id: 'archery', icon: 'arrow_rain', ranks: [
     { base: m({ ranged: 0.1 }), ups: [['a', 'endless_quiver', m({ shots: 3 })], ['b', 'armor_piercing', m({ pierceDef: 0.2 })], ['c', 'eagle_eye', m({ firstStrike: 0.2 })]] },
-    { base: m({ ranged: 0.1 }), ups: [['a', 'split_arrow', m({ splitShot: 0.5 })], ['b', 'sniper', m({ markShots: 1 })], ['c', 'poison_arrows', m({ poison: 0.15 })]] },
+    { base: m({ ranged: 0.1 }), ups: [['a', 'split_arrow', m({ splitShot: 0.5 })], ['b', 'sniper', m({ markShots: 1 })], ['c', 'poison_arrows', m({ poisonShot: 0.15 })]] },
     { base: m({ ranged: 0.15 }), ups: [['a', 'triple_shot', m({ splitShot: 0.75, ranged: 0.1 })], ['b', 'hawk_eye_aim', m({ crit: 0.15, critDmg: 0.5 })]] },
   ] },
   magic('natureMagic', 'nature', 'mighty_acorn', ['b', 'herbalism', m({ regen: 0.03 })], ['a', 'thorn_club', m({ poison: 0.15 })]),

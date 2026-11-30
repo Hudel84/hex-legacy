@@ -393,6 +393,7 @@
   "eff.lifesteal": "Einheiten heilen sich um {v} % ihres Schadens",
   "eff.startShield": "{v} VER in den ersten zwei Zügen",
   "eff.poison": "Nahkampftreffer vergiften ({v} % des Schadens pro Zug)",
+  "eff.poisonShot": "Fernkampftreffer vergiften ({v} % des Schadens pro Zug)",
   "eff.cooldown": "Fähigkeiten laden {v} Runde schneller",
   "eff.round1Ini": "{v} Initiative in Runde 1",
   "eff.vsBig": "{v} % Schaden gegen Eliten und Bosse",
@@ -987,7 +988,7 @@
   "passiveName.frostHit": "Frost",
   "passive.frostHit": "Treffer verlangsamen das Ziel 2 Züge lang",
   "passiveName.voidCaller": "Ruf der Leere",
-  "passive.voidCaller": "Jede zweite Runde kriechen Leerenbrut oder Augententakel aus dem Riss",
+  "passive.voidCaller": "Ruft zu Beginn jeder Runde Leerenbrut oder Augententakel aus dem Riss",
   "biome.swamp_ruins": "Sumpfruinen",
   "biome.graveyard": "Verfluchter Friedhof",
   "biome.snowy_pass": "Verschneiter Pass",
@@ -1964,5 +1965,7 @@
   "shop.tipNote": "Verglichen werden die Heldenwerte, Effekte stehen oben.",
   "shop.kind.potion": "Trank",
   "shop.kind.scroll": "Schriftrolle",
-  "shop.rowSell.touch": "Rucksack – zweimal tippen verkauft (40 %)"
+  "shop.rowSell.touch": "Rucksack – zweimal tippen verkauft (40 %)",
+  "reward.tipReward": "BELOHNUNG",
+  "skill.voidCall": "Riss der Leere"
 }

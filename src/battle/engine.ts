@@ -475,6 +475,7 @@ export class Battle {
     if (def.count > 0) {
       if (this.has(att, 'poisonHit')) this.addStatus(def, 'poison', 2, Math.max(2, Math.round(dmg * 0.2)), ev);
       else if (am.poison > 0 && !ranged) this.addStatus(def, 'poison', 2, Math.max(1, Math.round(dmg * am.poison)), ev);
+      else if (am.poisonShot > 0 && ranged) this.addStatus(def, 'poison', 2, Math.max(1, Math.round(dmg * am.poisonShot)), ev);
       if (this.has(att, 'curseHit')) this.addStatus(def, 'atkDown', 2, 2, ev);
       if (this.has(att, 'corrode')) this.addStatus(def, 'defDown', 2, 2, ev);
       if (this.has(att, 'burnHit')) this.addStatus(def, 'burn', 2, Math.max(2, Math.round(dmg * 0.15)), ev);
@@ -550,6 +551,8 @@ export class Battle {
       this.talentRound(side, ev);
     }
     for (const s of this.alive) if (s.def.sizeScale && s.summonRounds === undefined) this.bossSkill(s, ev);
+    // the Void God calls its spawn at the start of every round, even when stunned (v0.22.2, before: every second round on its turn)
+    for (const s of this.alive) if (this.has(s, 'voidCaller') && s.count > 0) this.voidCall(s, ev);
     return ev;
   }
 
@@ -935,8 +938,6 @@ export class Battle {
       ev.push({ type: 'skip', uid: s.uid, reason: 'fear' });
       return false;
     }
-    // the Void God calls its spawn every second round
-    if (this.has(s, 'voidCaller') && this.round % 2 === 0) this.voidCall(s, ev);
     // fear spell: half of the turns are lost
     if (this.hasStatus(s, 'fear') && this.random() < 0.5) {
       ev.push({ type: 'skip', uid: s.uid, reason: 'fear' });
@@ -945,16 +946,17 @@ export class Battle {
     return true;
   }
 
-  /** Final boss: summons void spawn (even calls) or eye tentacles (odd calls) next to itself. */
+  /** Final boss: every round void spawn (odd rounds: 3 + round) or eye tentacles (even rounds: 1 + round / 2) next to itself. */
   private voidCall(s: Stack, ev: BattleEvent[]): void {
-    const n = Math.floor(this.round / 2);
-    const id = n % 2 === 1 ? 'summon_void_spawn' : 'summon_void_eye_tentacle';
+    const r = this.round;
+    const id = r % 2 === 1 ? 'summon_void_spawn' : 'summon_void_eye_tentacle';
     const def = UNITS[id];
     if (!def) return;
     const near = this.cells(s).flatMap((c) => neighbors(c)).filter((h) => this.isFree(h));
     const free = near[0] ?? allHexes().filter((h) => this.isFree(h)).sort((a, b) => distance(a, s.pos) - distance(b, s.pos))[0];
     if (!free) return;
-    const count = id === 'summon_void_spawn' ? 4 + 2 * n : 2 + n;
+    const count = id === 'summon_void_spawn' ? 3 + r : 1 + Math.ceil(r / 2);
+    ev.push({ type: 'skill', side: s.side, uid: s.uid, name: 'skill.voidCall' });
     const st = this.addStack(def, s.side, count, free);
     st.summonRounds = 99;
     this.queue.push(st.uid);

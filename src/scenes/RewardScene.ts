@@ -17,6 +17,8 @@ import { advanceAct, LAST_ACT } from '../run/state';
 import { stashItem, addToBag, equipItem, bagFull, beltFull, addConsumable, slotsFor, heroFaction, equipped } from '../run/state';
 import { withItemTextures, loadItemAssets, itemIcon, itemInfo, itemInfoBlock, consumableIcon, consumableName, consumableDesc, itemName } from '../ui/itemUi';
 import { setCounts } from '../run/items';
+import { itemCompare } from '../ui/itemCompare';
+import { holdInfo } from '../core/touch';
 import { offer, bossRelics, type PerkDef } from '../run/perks';
 import { levelUpOptions, takeThemeRank, rankUpgrades, chooseTalentUpgrade, themeRank, applyBoon, addLeadership } from '../run/state';
 import { levelOptionCard, themeName, rankLabel } from '../ui/talentUi';
@@ -107,7 +109,7 @@ export class RewardScene extends Phaser.Scene {
     this.summary();
   }
 
-  private clear(): void { this.layer.removeAll(true); }
+  private clear(): void { this.hideTip(); this.layer.removeAll(true); }
 
   private summary(): void {
     const { width: w } = this.scale;
@@ -222,14 +224,27 @@ export class RewardScene extends Phaser.Scene {
     const it = this.eliteItem;
     if (it) {
       const info = itemInfo(it, heroFaction());
-      this.layer.add(card(this, xs(opts.length), 590, {
+      const c = card(this, xs(opts.length), 590, {
         w: 300, h: 520, portrait: itemIconKey(it.id), title: info.title, subtitle: info.sub, subtitleColor: info.color,
         tag: t('kind.item'), tagColor: KIND_COLOR.item,
         lines: info.lines.slice(0, -1).map((l) => l.text), lineSize: 19,
-        onClick: () => { this.itemFind = it; playSfx(this, 'ui_equip'); this.next(); },
-      }));
+        onClick: () => { this.hideTip(); this.itemFind = it; playSfx(this, 'ui_equip'); this.next(); },
+      });
+      // hover (touch: hold): comparison with what the hero wears there (v0.22.2), left of the card
+      holdInfo(c);
+      c.on('pointerover', () => {
+        this.hideTip();
+        const { box, w: tw, h: th } = itemCompare(this, it, t('reward.tipReward'));
+        box.setPosition(Phaser.Math.Clamp(c.x - 170 - tw, 10, w - tw - 10), Phaser.Math.Clamp(590 - th / 2, 10, this.scale.height - th - 10)).setDepth(9500);
+        this.tip = box;
+      });
+      c.on('pointerout', () => this.hideTip());
+      this.layer.add(c);
     }
   }
+
+  private tip?: Phaser.GameObjects.Container;
+  private hideTip(): void { this.tip?.destroy(); this.tip = undefined; }
 
 
   /** After a boss: one of three legendary boss relics (the boss's own and two others). */

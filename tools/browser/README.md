@@ -20,6 +20,9 @@ Serve the build first: `npm run build && python3 -m http.server 4174 --directory
 - `mapview.mjs` – map screenshots per biome (contrast), `GEAR=1` also opens the settings from the map
 - `itemfind.mjs` – item found after a battle: worn item with stats and changes if equipped (weapon, two rings, free slot; `TS=2`)
 - `echo.mjs` – v0.21.1 echo talent: lightning bolt with the storm rank-3 upgrade is cast twice (log "… wird wiederholt!"), also with the last mana → /tmp/shots/echo_*.png
+- `elites.mjs` – units in battle: `[unitId,unitId,…] [name]` (v0.22.2: rune sentinel facing, magma salamander on 2 hexes) → /tmp/shots/elites_<name>.png
+- `elitereward.mjs` – elite reward: hover on the item card compares with the equipped item → /tmp/shots/elitereward*.png
+- `voidgod.mjs` – final battle: Void God life, a call at the start of every round (spawn / tentacles) → /tmp/shots/voidgod_*.png
 - `mobile.mjs` – v0.21 phones (touch emulation): rotate hint in portrait, canvas fits landscape also with browser bars, full screen button, very large text by default, map (hold a node / drag from a node: no travel), battle (tap = preview + "tap again", second tap attacks, hold = unit card) → /tmp/shots/mob_*.png. `?touch` forces touch texts/buttons on a desktop browser
 - `fixtest2.mjs` – battle against chosen enemy units (check facing of sprites)
 

@@ -21,6 +21,7 @@ export interface UnitDef {
   mounted?: boolean;        // riders and beasts of burden (spearmen resist them)
   wide?: boolean;           // occupies two hexes (bosses)
   faceLeft?: boolean;       // the artwork looks to the left (flipped so it faces like all others)
+  feetY?: number;           // where the feet are (fraction of the frame height) when the lowest pixel is not the feet (tail, v0.22.2)
   level?: number;           // upgrade level of the player's unit type (0-5)
   ups?: string[];           // chosen upgrades (shown in the unit info)
   role?: string;            // upgrade pool: tank, fighter, ranged, mage, support
