@@ -127,6 +127,13 @@ export const TREASURE_CHANCE = 0.1;
 /** early: extra factor for the very first fights of a run (index = global floor), so a fresh run without city can win its first fight (27.11.). */
 export const DIFFICULTY = { base: 500, start: 0.5, perFloor: 0.075, perFloorLate: 0.015, elite: 1.1, boss: 0.55, bossEscort: 1.2, final: 1.0, finalSpawn: 7, finalHero: 6, early: [0.75, 0.88] as number[] };
 
+/**
+ * Acts 2 and 3 harder (v0.22.1, Ben 30.11.: act 2 +20 %, act 3 +30 %): enemy armies (normal, elite escort, boss escort)
+ * get more units, elites and bosses (also the Void God) more life and damage (via bossScaled).
+ */
+export const ACT_HARDER: Record<number, number> = { 1: 1, 2: 1.2, 3: 1.3 };
+export const actHarder = (r: RunState = run()): number => ACT_HARDER[r.act] ?? 1;
+
 /** Enemy budget factor: steep in act 1, flatter in acts 2 and 3 (the player's growth slows down there too). */
 export function curveAt(gf: number): number {
   const c = DIFFICULTY.start + DIFFICULTY.perFloor * Math.min(gf, 12) + DIFFICULTY.perFloorLate * Math.max(0, gf - 12);
@@ -139,16 +146,17 @@ export function buildEnemy(node: MapNode, groupOverride?: string): EnemyArmy {
   const floor = globalFloor(node.floor, r);
   // fixed difficulty curve (leadership points), so the player's growth actually matters
   const A = ascOf(r);
-  const curve = DIFFICULTY.base * curveAt(floor) * ASC.enemyBudget(A);   // ascension 1 / 10
+  const H = actHarder(r);
+  const curve = DIFFICULTY.base * curveAt(floor) * ASC.enemyBudget(A) * H;   // ascension 1 / 10; acts 2/3 harder
   void playerPower(r);
   const heroBonus = Math.floor(floor / 4);
   const out: EnemyArmy['army'] = [];
 
   if (node.type === 'boss') {
     const b = BOSSES[r.biome] ?? BOSSES.meadows;
-    out.push({ id: b.id, count: 1, boss: (BOSS_SCALE[r.act] ?? 1) * ASC.boss(A) });   // ascension 5: mighty bosses
+    out.push({ id: b.id, count: 1, boss: (BOSS_SCALE[r.act] ?? 1) * ASC.boss(A) * H });   // ascension 5: mighty bosses
     // the escort grows with the act like normal fights (act 1: as before)
-    const rest = Math.max(40, DIFFICULTY.base * DIFFICULTY.boss * (1 + DIFFICULTY.bossEscort * (r.act - 1))) * ASC.enemyBudget(A);
+    const rest = Math.max(40, DIFFICULTY.base * DIFFICULTY.boss * (1 + DIFFICULTY.bossEscort * (r.act - 1))) * ASC.enemyBudget(A) * H;
     for (const e of b.escort) out.push({ id: e, count: Math.max(2, Math.round(rest * 0.5 / UNITS[e].cost)) });
     commitRng(g);
     return { army: out, hero: { atk: 1 + 3 * (r.act - 1), def: 1 + 3 * (r.act - 1) } };
@@ -156,7 +164,7 @@ export function buildEnemy(node: MapNode, groupOverride?: string): EnemyArmy {
 
   if (node.type === 'elite') {
     const eliteId = g.pick(ACT_ELITES[r.act] ?? ACT_ELITES[1]);
-    out.push({ id: eliteId, count: 1, act: r.act, mult: ASC.elite(A) });   // ascension 2: hard elites
+    out.push({ id: eliteId, count: 1, act: r.act, mult: ASC.elite(A) * H });   // ascension 2: hard elites
     const budget = Math.max(20, curve * DIFFICULTY.elite * ASC.elite(A) - UNITS[eliteId].cost);
     const esc = ELITES[eliteId];
     for (const id of esc) out.push({ id, count: Math.max(2, Math.round(budget / esc.length / UNITS[id].cost)) });
@@ -259,7 +267,9 @@ export function finalConfig(): RunBattleConfig {
   const r = run();
   const node = r.map.find((n) => n.id === r.currentNode) ?? r.map[r.map.length - 1];
   const enemy: EnemyArmy = {
-    army: [{ id: 'boss_final_void_god', count: 1, boss: DIFFICULTY.final }, { id: 'summon_void_spawn', count: DIFFICULTY.finalSpawn * ASC.voidSpawn(ascOf(r)) }],
+    // act 3 is harder (v0.22.1): the Void God and its spawn too
+    army: [{ id: 'boss_final_void_god', count: 1, boss: DIFFICULTY.final * ACT_HARDER[3] },
+      { id: 'summon_void_spawn', count: Math.round(DIFFICULTY.finalSpawn * ASC.voidSpawn(ascOf(r)) * ACT_HARDER[3]) }],
     hero: { atk: DIFFICULTY.finalHero, def: DIFFICULTY.finalHero },
   };
   const cfg = battleConfig(node, enemy);
