@@ -11,7 +11,8 @@ Serve the build first: `npm run build && python3 -m http.server 4174 --directory
 - `ui_cards.mjs` – hero selection (start talents; DE/EN, very large text) and elite reward with kind labels (Artifact / Equipment) → /tmp/shots
 - `spellbook.mjs` – clicks the lower half / right side / top of a spell row in the spellbook (must select the spell) and a crowded set-up for the count plates → /tmp/shots
 - `runend.mjs` – run end after a defeat in act 1 (or act 2 with argument 2) with lumber mill / ore mine: production only after the act-1 boss → /tmp/shots
-- `shop.mjs` – shop (v0.19): main page, hiring a neutral with a full army (replace screen), equipment page; argument = act → /tmp/shots
+- `shop.mjs` – v0.22 shop page: 4 items, 2 artifacts, 2 consumables; hover = comparison with the equipped item (weapon, free ring place, both rings full), buy, refresh (25 → 50), sell from the backpack. Args: `[act] [textSize 0-2]` → /tmp/shots/shop_*.png
+- `shop_touch.mjs` – the shop on a phone: first tap = details, second tap = buy, tap elsewhere closes
 - `ascension.mjs` – ascension (v0.20): selector in the hero selection (real click + tooltip), map badge, enemy mods/gold of the first fight, unlock on the run end screen → /tmp/shots
 - `hover_hero.mjs` – v0.20.1: hovering an enemy shows its movement range in red; clicking the hero opens the hero screen (read-only, battle paused, ESC resumes) → /tmp/shots
 - `traps.mjs` – v0.20.2: hobgoblin facing on both sides; enemies walk into the hidden traps of the Sappeur → /tmp/shots

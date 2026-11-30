@@ -1,3 +1,4 @@
+import { ITEMS } from './run/items';
 import Phaser from 'phaser';
 import { GAME_W, GAME_H, VERSION } from './core/theme';
 import { installTextScale } from './core/textScale';
@@ -44,6 +45,7 @@ installMobile(game);
 (window as unknown as { game: Phaser.Game }).game = game;
 (window as unknown as { hexRun: typeof currentRun }).hexRun = currentRun;
 (window as unknown as { hexUnits: typeof UNITS }).hexUnits = UNITS;
+(window as unknown as { hexItems: typeof ITEMS }).hexItems = ITEMS;
 (window as unknown as { hexDebug: object }).hexDebug = { advanceAct, finalConfig, buildEnemy, battleConfig };
 
 // Errors become visible for testers (a small box with the message, click to close),

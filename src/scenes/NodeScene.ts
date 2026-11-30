@@ -9,21 +9,23 @@ import {
   run, save, addLeadership, applyBoon, BOONS, rng, commitRng, MAX_UNIT_LEVEL, MAX_SLOTS, nodeById, rebalance, unitDef, type ArmySlot, heroTotals,
 } from '../run/state';
 import { eventById, type EventOutcome } from '../run/events';
-import { buildEnemy, battleConfig, globalFloor, shopNeutrals, neutralPrice } from '../run/encounters';
+import { buildEnemy, battleConfig, globalFloor } from '../run/encounters';
 import { ArmyPanel } from '../ui/ArmyPanel';
 import { bonus } from '../meta/meta';
 import { ASC, ascOf } from '../run/ascension';
 import { addLoot, lootFor, owner, grantPerk, learnSpell, spellReward, perkFactor } from '../run/state';
-import { rollItem, rollConsumable, sellPrice, ITEM_PRICE, ITEMS, CONSUMABLES, type ItemInst } from '../run/items';
+import { rollItem, rollConsumable, sellPrice, ITEM_PRICE, ITEMS, CONSUMABLES, RARITY_COLOR, BAG_SIZE, STAT_KEYS, itemIconKey, itemIconPath, itemStats, setCounts, type ItemInst } from '../run/items';
+import { rollShop, refreshPrice, type ShopStock } from '../run/shop';
 import { stashItem, slotsFor, bagFull, beltFull, addConsumable, sellItem, addToBag, heroFaction } from '../run/state';
-import { itemName, itemInfo, consumableName, consumableDesc, rarityName } from '../ui/itemUi';
+import { holdInfo } from '../core/touch';
+import { itemName, itemInfo, itemInfoBlock, itemIcon, consumableIcon, consumableName, consumableDesc, rarityName, loadItemAssets } from '../ui/itemUi';
 import { loadSpellIcons, spellName } from '../ui/spellUi';
 import { openUpgradeChoice, levelLabel, roleName, upgradeName } from '../ui/upgradeUi';
 import { roleOf } from '../run/upgrades';
 import { levelUpUnit } from '../run/state';
-import { offer, perkById, artifactPrice } from '../run/perks';
-import { perkLines } from '../ui/perkUi';
-import { panel, titleStyle, inkStyle } from '../ui/widgets';
+import { offer, perkById, artifactPrice, perkIconKey, perkIconPath } from '../run/perks';
+import { perkLines, rarityLabel, tooltip, RARITY_COLOR as PERK_RARITY_COLOR } from '../ui/perkUi';
+import { panel, titleStyle, inkStyle, textStyle, fitWidth, stat } from '../ui/widgets';
 import { Button } from '../ui/Button';
 
 type Kind = 'shop' | 'rest' | 'treasure' | 'shrine' | 'event';
@@ -44,26 +46,24 @@ export class NodeScene extends Phaser.Scene {
   private eventId = '';
   private box!: Phaser.GameObjects.Container;
   private armyPanel!: ArmyPanel;
-  private shopNeutral: string[] | null = null;
-  private shopArtifact: string | null = null;
-  private shopItems: ItemInst[] | null = null;
-  private shopCons: string[] | null = null;
+  private stock: ShopStock | null = null;
+  private refreshes = 0;
 
   constructor() { super('Node'); }
 
   init(data: { kind: Kind; eventId?: string }): void {
     this.kind = data.kind;
     this.eventId = data.eventId ?? '';
-    this.shopNeutral = null;
-    this.shopArtifact = null;
-    this.shopItems = null;
-    this.shopCons = null;
+    this.stock = null;
+    this.refreshes = 0;
+    this.touchSel = '';
   }
 
   preload(): void {
     loadRunUi(this);
     ArmyPanel.preload(this);
     loadSpellIcons(this);
+    if (this.kind === 'shop') loadItemAssets(this, []);
     if (this.kind === 'event') {
       const ev = eventById(this.eventId);
       img(this, ev.image, `events/${ev.image}.webp`);
@@ -95,6 +95,12 @@ export class NodeScene extends Phaser.Scene {
     this.cameras.main.fadeIn(250);
     playMusic(this, 'mus_map_act1');
 
+    // back from the hero screen: the backpack/equipment may have changed
+    this.events.on(Phaser.Scenes.Events.RESUME, () => { if (this.kind === 'shop' && this.stock) this.drawShop(); });
+    // touch: tapping elsewhere closes the details
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (p.wasTouch && !over.length) { this.hideTip(); this.touchSel = ''; }
+    });
     switch (this.kind) {
       case 'shop': this.shop(); break;
       case 'rest': this.rest(); break;
@@ -205,116 +211,295 @@ export class NodeScene extends Phaser.Scene {
     this.show(title, t(replace ? 'shop.replaceText' : 'node.chooseUnit'), opts);
   }
 
-  // ---------- shop ----------
-
-  private shop(): void {
-    const r = run();
-    // the shop (v0.19, Ben 27.11.): artifact (expensive), equipment and two neutral creatures to hire - no training, spells or upgrades
-    if (this.shopNeutral === null) {
-      const g = rng();
-      this.shopNeutral = shopNeutrals(g, r.currentNode !== null ? nodeById(r.currentNode).floor : 0);
-      commitRng(g);
-    }
-    const opts: Opt[] = [{ label: t('shop.gear'), hint: t('shop.gearHint'), action: () => this.gearShop() }];
-    for (const id of this.shopNeutral) {
-      const d = unitDef(id);
-      const cost = Math.round(neutralPrice(id) * priceMult());
-      const full = r.army.length >= MAX_SLOTS;
-      opts.push({
-        label: t('shop.neutral', { unit: t(`unit.${id}`), tier: d.tier }),
-        hint: `${roleName(roleOf(d))} · ${t('shop.neutralStack', { n: Math.max(1, Math.floor(r.leadership / d.cost)) })}${full ? ' · ' + t('shop.neutralReplace') : ''}`,
-        price: cost, enabled: r.gold >= cost,
-        action: () => {
-          const hire = (slot: ArmySlot | null) => {
-            if (r.gold < cost) { playSfx(this, 'ui_error'); return; }
-            r.gold -= cost;
-            const unit: ArmySlot = { unitId: id, alloc: 0, level: 0, ups: [] };
-            if (slot) r.army[r.army.indexOf(slot)] = unit; else r.army.push(unit);
-            rebalance();
-            this.shopNeutral = this.shopNeutral!.filter((x) => x !== id);
-            playSfx(this, 'ui_buy'); save(); this.shop();
-            // portrait of the new unit for the army panel (not preloaded)
-            if (!this.textures.exists(`portrait_${id}`)) {
-              loadPortrait(this, id);
-              this.load.once('complete', () => this.armyPanel.refresh());
-              this.load.start();
-            }
-          };
-          if (!full) hire(null);
-          else this.chooseSlot(t('shop.replaceTitle', { unit: t(`unit.${id}`) }), () => true, (s2) => hire(s2), () => this.shop(), undefined, true);
-        },
-      });
-    }
-    if (this.shopArtifact === null) {
-      const g = rng();
-      this.shopArtifact = offer('artifact', 1, owner(), g)[0]?.id ?? '';
-      commitRng(g);
-    }
-    if (this.shopArtifact) {
-      const p = perkById(this.shopArtifact);
-      // artifacts are expensive (x1.5 in v0.19)
-      const cost = Math.round(artifactPrice(p) * priceMult());
-      opts.push({
-        label: t('shop.artifact', { name: t(`perk.${p.id}`) }), hint: perkLines(p).join(' · '), price: cost, enabled: r.gold >= cost,
-        action: () => { r.gold -= cost; grantPerk(p.id); this.shopArtifact = ''; playSfx(this, 'ui_buy'); save(); this.shop(); },
-      });
-    }
-    opts.push(this.leaveOpt());
-    this.show(t('node.shop'), t('shop.text'), opts);
-  }
+  // ---------- shop (v0.22, Ben 30.11.: graphical, 4 items + 2 artifacts + 2 consumables, refresh, compare) ----------
 
   private floor(): number { const r = run(); return globalFloor(r.currentNode !== null ? nodeById(r.currentNode).floor : 0); }
 
-  /** Equipment: two items and two consumables for sale, and selling from the backpack. */
-  private gearShop(): void {
+  /** Roll new goods (first visit or "refresh"); then load the pictures and draw. */
+  private rollStock(): void {
+    const g = rng();
+    this.stock = rollShop(g, this.floor(), owner());
+    commitRng(g);
+  }
+
+  private shop(): void {
+    if (!this.stock) this.rollStock();
+    const s = this.stock!;
+    const keys: [string, string][] = [];
+    for (const it of s.items) if (it) keys.push([itemIconKey(it.id), itemIconPath(it.id)]);
+    for (const a of s.arts) if (a) { const p = perkById(a); keys.push([perkIconKey(p), perkIconPath(p)]); }
+    for (const it of run().bag ?? []) keys.push([itemIconKey(it.id), itemIconPath(it.id)]);
+    for (const it of Object.values(run().equip ?? {})) if (it) keys.push([itemIconKey(it.id), itemIconPath(it.id)]);
+    const missing = keys.filter(([k]) => !this.textures.exists(k));
+    if (!missing.length) { this.drawShop(); return; }
+    for (const [k, p] of missing) this.load.image(k, `assets/${p}`);
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => this.drawShop());
+    this.load.start();
+  }
+
+  /** Touch: the first tap on a card shows its details, the second one buys/sells (key = what was tapped). */
+  private touchSel = '';
+  private secondTap(p: Phaser.Input.Pointer | undefined, key: string): boolean {
+    if (!p?.wasTouch) return true;
+    if (this.touchSel === key) { this.touchSel = ''; return true; }
+    this.touchSel = key;
+    return false;
+  }
+
+  private drawShop(): void {
     const r = run();
-    if (this.shopItems === null) {
-      const g = rng();
-      this.shopItems = [rollItem(g, this.floor()), rollItem(g, this.floor(), 'rare')];
-      this.shopCons = [rollConsumable(g), rollConsumable(g)];
-      commitRng(g);
-    }
+    const s = this.stock!;
+    this.hideTip();
+    this.box.removeAll(true);
     const disc = priceMult();
-    const opts: Opt[] = [];
-    for (const it of this.shopItems) {
+    const cx = 1160, W = 1460;
+    // header: title, merchant line, gold
+    const head = this.add.graphics();
+    head.fillStyle(0x140d08, 0.82).fillRoundedRect(cx - W / 2, 18, W, 130, 16).lineStyle(3, 0x8a6a2b, 1).strokeRoundedRect(cx - W / 2, 18, W, 130, 16);
+    this.box.add(head);
+    this.box.add(this.add.text(cx, 62, t('node.shop'), titleStyle(46)).setOrigin(0.5));
+    this.box.add(fitWidth(this.add.text(cx, 112, t('shop.text2'), { ...textStyle(22, '#e8dcc0'), fontStyle: 'italic' }).setOrigin(0.5), W - 420));
+    this.box.add(stat(this, cx + W / 2 - 170, 82, 'icon_gold', String(r.gold), 34));
+    // body
+    const body = this.add.graphics();
+    body.fillStyle(0x140d08, 0.78).fillRoundedRect(cx - W / 2, 162, W, 900, 16).lineStyle(3, 0x8a6a2b, 1).strokeRoundedRect(cx - W / 2, 162, W, 900, 16);
+    this.box.add(body);
+    const col = (i: number) => cx + (i - 1.5) * 350;
+    const label = (x: number, y: number, text: string, maxW = 660) => this.box.add(fitWidth(this.add.text(x, y, text, textStyle(26, COLOR.gold, true)).setOrigin(0, 0.5), maxW));
+
+    // row 1: equipment
+    label(cx - W / 2 + 40, 200, t('shop.rowGear'));
+    s.items.forEach((it, i) => {
+      const x = col(i), y = 375;
+      if (!it) { this.box.add(this.soldCard(x, y)); return; }
       const d = ITEMS[it.id];
       const cost = Math.round(ITEM_PRICE[d.rarity] * disc);
       const room = slotsFor(it).some((k) => !r.equip?.[k]) || !bagFull();
-      const info = itemInfo(it, heroFaction());
-      opts.push({
-        label: `${itemName(it.id)} (${rarityName(d.rarity)})`,
-        hint: info.lines.slice(0, -1).map((l) => l.text).slice(0, 4).join(' · '),
-        price: cost, enabled: r.gold >= cost && room,
-        action: () => {
-          r.gold -= cost; stashItem(it); this.shopItems = this.shopItems!.filter((x) => x !== it);
-          playSfx(this, 'ui_buy'); save(); this.gearShop();
+      const why = !room ? t('shop.bagFull') : r.gold < cost ? '' : undefined;
+      const c = this.goodsCard(x, y, {
+        icon: itemIcon(this, 0, -62, it, 132), title: itemName(it.id), color: RARITY_COLOR[d.rarity],
+        sub: `${t(`itemSlot.${d.slot}`)} · ${rarityName(d.rarity)}`, price: cost, ok: why === undefined, why,
+        frame: Phaser.Display.Color.HexStringToColor(RARITY_COLOR[d.rarity]).color,
+        onTip: () => this.itemTip(it, x, y + 160, 'below'),
+        onBuy: () => {
+          r.gold -= cost;
+          const res = stashItem(it);
+          s.items[i] = null;
+          playSfx(this, 'ui_buy'); save();
+          this.drawShop();
+          this.toast(x, y, t(res.where === 'equipped' ? 'shop.equipped' : 'shop.toBag'));
         },
       });
-    }
-    for (const id of this.shopCons ?? []) {
+      this.box.add(c);
+    });
+
+    // row 2: artifacts | potions and scrolls
+    label(cx - W / 2 + 40, 560, t('shop.rowArtifacts'));
+    label(col(2) - 160, 560, t('shop.rowConsumables'));
+    s.arts.forEach((a, i) => {
+      const x = col(i), y = 735;
+      if (!a) { this.box.add(this.soldCard(x, y)); return; }
+      const p = perkById(a);
+      const cost = Math.round(artifactPrice(p) * disc);
+      const ic = this.add.container(0, -62);
+      const bg = this.add.graphics();
+      bg.fillStyle(0x1d1230, 0.95).fillRoundedRect(-66, -66, 132, 132, 14).lineStyle(3, 0x9a6ad0, 1).strokeRoundedRect(-66, -66, 132, 132, 14);
+      const im = this.add.image(0, 0, perkIconKey(p)); im.setScale(120 / Math.max(im.width, im.height));
+      ic.add([bg, im]);
+      this.box.add(this.goodsCard(x, y, {
+        icon: ic, title: t(`perk.${p.id}`), color: PERK_RARITY_COLOR[p.cursed ? 'cursed' : p.rarity], sub: `${t('kind.artifact')} · ${rarityLabel(p)}`,
+        price: cost, ok: r.gold >= cost, why: r.gold >= cost ? undefined : '', frame: 0x9a6ad0,
+        onTip: () => this.textTip(t(`perk.${p.id}`), PERK_RARITY_COLOR[p.cursed ? 'cursed' : p.rarity], perkLines(p), x, y - 160, 'above'),
+        onBuy: () => { r.gold -= cost; grantPerk(p.id); s.arts[i] = null; playSfx(this, 'ui_buy'); save(); this.drawShop(); this.toast(x, y, t('shop.artifactTaken')); },
+      }));
+    });
+    s.cons.forEach((id, i) => {
+      const x = col(i + 2), y = 735;
+      if (!id) { this.box.add(this.soldCard(x, y)); return; }
       const cost = Math.round(CONSUMABLES[id].price * disc);
-      opts.push({
-        label: consumableName(id), hint: consumableDesc(id, heroTotals(r).power), price: cost, enabled: r.gold >= cost && !beltFull(),
-        action: () => {
-          r.gold -= cost; addConsumable(id); const i = this.shopCons!.indexOf(id); this.shopCons!.splice(i, 1);
-          playSfx(this, 'ui_buy'); save(); this.gearShop();
-        },
+      const why = beltFull() ? t('shop.beltFull') : r.gold < cost ? '' : undefined;
+      this.box.add(this.goodsCard(x, y, {
+        icon: consumableIcon(this, 0, -62, id, 120), title: consumableName(id), color: '#efe3c8', sub: t(`shop.kind.${CONSUMABLES[id].kind}`),
+        price: cost, ok: why === undefined, why, frame: 0x9a7a4a,
+        onTip: () => this.textTip(consumableName(id), '#f3d48a', [consumableDesc(id, heroTotals(r).power)], x, y - 160, 'above'),
+        onBuy: () => { r.gold -= cost; addConsumable(id); s.cons[i] = null; playSfx(this, 'ui_buy'); save(); this.drawShop(); this.toast(x, y, t('shop.toBelt')); },
+      }));
+    });
+
+    // row 3: backpack to sell | refresh | leave
+    label(cx - W / 2 + 40, 935, t('shop.rowSell'), 520);
+    const bag = r.bag ?? [];
+    for (let i = 0; i < BAG_SIZE; i++) {
+      const x = cx - W / 2 + 90 + i * 118, y = 1000;
+      const it = bag[i];
+      if (!it) {
+        const e = this.add.graphics();
+        e.lineStyle(2, 0x5a4a3a, 1).strokeRoundedRect(x - 46, y - 46, 92, 92, 10);
+        this.box.add(e);
+        continue;
+      }
+      const ic = itemIcon(this, x, y - 6, it, 84);
+      const pr = this.add.text(x, y + 42, `+${sellPrice(it)}`, textStyle(19, '#ffe9a8', true)).setOrigin(0.5);
+      ic.setInteractive({ useHandCursor: true });
+      holdInfo(ic);
+      ic.on('pointerover', () => { ic.setScale(1.08); this.itemTip(it, x, y - 70, 'above', true); });
+      ic.on('pointerout', (p: Phaser.Input.Pointer) => { ic.setScale(1); if (!p.wasTouch) this.hideTip(); });
+      ic.on('pointerup', (p: Phaser.Input.Pointer) => {
+        if (!this.secondTap(p, `sell${it.uid}`)) return;
+        const g = sellItem(it.uid); playSfx(this, 'ui_coins'); save(); this.drawShop(); this.toast(x, y - 40, `+${g}`);
       });
+      this.box.add([ic, pr]);
     }
-    opts.push({ label: t('shop.sell'), hint: t('shop.sellHint'), enabled: (r.bag ?? []).length > 0, action: () => this.sellMenu() });
-    opts.push({ label: t('common.back'), action: () => this.shop() });
-    this.show(t('shop.gear'), t(bagFull() ? 'shop.gearTextFull' : 'shop.gearText'), opts);
+    if (!bag.length) this.box.add(this.add.text(cx - W / 2 + 40, 1045, t('shop.bagEmpty'), textStyle(17, '#a89a80')).setOrigin(0, 0.5));
+    const rp = Math.round(refreshPrice(this.refreshes) * disc);
+    const ref = new Button(this, 1300, 1000, t('shop.refresh', { n: rp }), {
+      width: 380, fontSize: 28, onClick: () => {
+        if (run().gold < rp) { playSfx(this, 'ui_error'); return; }
+        run().gold -= rp; this.refreshes++;
+        this.rollStock(); save(); playSfx(this, 'ui_coins');
+        this.shop();
+      },
+    });
+    ref.setEnabled(r.gold >= rp);
+    tooltip(this, ref, t('shop.refreshTitle'), [t('shop.refreshHint')]);
+    this.box.add(this.add.existing(ref));
+    this.box.add(this.add.existing(new Button(this, 1690, 1000, t('node.leave'), { width: 340, fontSize: 30, onClick: () => this.leave() })));
+    this.armyPanel.refresh();
   }
 
-  private sellMenu(): void {
+  /** One thing for sale: picture, name, kind, price; hover = details, click = buy. */
+  private goodsCard(x: number, y: number, o: {
+    icon: Phaser.GameObjects.Container; title: string; color: string; sub: string; price: number; ok: boolean; why?: string;
+    frame: number; onTip: () => void; onBuy: () => void;
+  }): Phaser.GameObjects.Container {
+    const w = 320, h = 300;
+    const c = this.add.container(x, y);
+    const g = this.add.graphics();
+    const draw = (hover: boolean) => {
+      g.clear();
+      g.fillStyle(hover ? 0x3b2614 : 0x24170c, 0.95).fillRoundedRect(-w / 2, -h / 2, w, h, 14);
+      g.lineStyle(hover ? 4 : 3, hover ? 0xf3d48a : o.frame, o.ok || hover ? 1 : 0.6).strokeRoundedRect(-w / 2, -h / 2, w, h, 14);
+    };
+    draw(false);
+    c.add([g, o.icon]);
+    c.add(fitWidth(this.add.text(0, 30, o.title, textStyle(24, o.color, true)).setOrigin(0.5), w - 24));
+    c.add(fitWidth(this.add.text(0, 62, o.sub, textStyle(18, '#c9b896')).setOrigin(0.5), w - 24));
+    // price, or why it can't be bought
+    const gi = this.add.image(-34, 112, 'icon_gold'); gi.setScale(34 / gi.width);
+    const pt = this.add.text(-12, 112, String(o.price), textStyle(28, o.ok ? '#ffe9a8' : '#e07a6a', true)).setOrigin(0, 0.5);
+    const pw = gi.displayWidth + 8 + pt.width;
+    gi.x = -pw / 2 + gi.displayWidth / 2; pt.x = gi.x + gi.displayWidth / 2 + 8;
+    c.add([gi, pt]);
+    if (o.why) c.add(fitWidth(this.add.text(0, 87, o.why, textStyle(17, '#e07a6a', true)).setOrigin(0.5), w - 24));
+    if (!o.ok) o.icon.setAlpha(0.75);
+    c.setSize(w, h).setInteractive({ useHandCursor: o.ok });
+    holdInfo(c);
+    c.on('pointerover', () => { draw(true); playSfx(this, 'ui_hover'); o.onTip(); });
+    c.on('pointerout', (p: Phaser.Input.Pointer) => { draw(false); if (!p.wasTouch) this.hideTip(); });
+    c.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (!o.ok) { playSfx(this, 'ui_error'); return; }
+      if (!this.secondTap(p, `${x},${y}`)) return;
+      o.onBuy();
+    });
+    return c;
+  }
+
+  private soldCard(x: number, y: number): Phaser.GameObjects.Container {
+    const c = this.add.container(x, y);
+    const g = this.add.graphics();
+    g.lineStyle(2, 0x5a4a3a, 1).strokeRoundedRect(-160, -150, 320, 300, 14);
+    c.add([g, this.add.text(0, 0, t('shop.sold'), textStyle(24, '#7a6a55', true)).setOrigin(0.5)]);
+    return c;
+  }
+
+  private toast(x: number, y: number, text: string): void {
+    const tx = this.add.text(x, y, text, { ...textStyle(26, '#ffe9a8', true), stroke: '#000', strokeThickness: 5 }).setOrigin(0.5).setDepth(9600);
+    this.tweens.add({ targets: tx, y: y - 60, alpha: 0, delay: 700, duration: 700, onComplete: () => tx.destroy() });
+  }
+
+  // ---------- details on hover ----------
+
+  private tip?: Phaser.GameObjects.Container;
+  private hideTip(): void { this.tip?.destroy(); this.tip = undefined; }
+
+  /** Place a tooltip box (w × h) at the anchor: centred on x, below or above y, kept on screen. */
+  private placeTip(c: Phaser.GameObjects.Container, w: number, h: number, x: number, y: number, where: 'above' | 'below'): void {
+    const px = Phaser.Math.Clamp(x - w / 2, 420, this.scale.width - w - 10);
+    let py = where === 'below' ? y : y - h;
+    py = Phaser.Math.Clamp(py, 10, this.scale.height - h - 10);
+    c.setPosition(px, py).setDepth(9500);
+    this.tip = c;
+  }
+
+  private tipBox(w: number, h: number): Phaser.GameObjects.Graphics {
+    const bg = this.add.graphics();
+    bg.fillStyle(0x140d08, 0.97).fillRoundedRect(0, 0, w, h, 12).lineStyle(3, 0x8a6a2b, 1).strokeRoundedRect(0, 0, w, h, 12);
+    return bg;
+  }
+
+  private textTip(title: string, color: string, lines: string[], x: number, y: number, where: 'above' | 'below'): void {
+    this.hideTip();
+    const c = this.add.container(0, 0);
+    const tt = this.add.text(18, 14, title, { ...textStyle(26, color, true), wordWrap: { width: 480 } });
+    const tx = this.add.text(18, 20 + tt.height, lines.join('\n'), { ...textStyle(21, '#efe3c8'), wordWrap: { width: 480 }, lineSpacing: 3 });
+    const w = Math.max(tt.width, tx.width) + 36, h = tt.height + tx.height + 36;
+    c.add([this.tipBox(w, h), tt, tx]);
+    this.placeTip(c, w, h, x, y, where);
+  }
+
+  /**
+   * Item details next to what the hero wears in that place, with the change of the hero's values.
+   * `owned`: an item from the backpack (sell row) – compared the same way.
+   */
+  private itemTip(it: ItemInst, x: number, y: number, where: 'above' | 'below', owned = false): void {
+    this.hideTip();
     const r = run();
-    const opts: Opt[] = (r.bag ?? []).map((it) => ({
-      label: t('shop.sellItem', { name: itemName(it.id), n: sellPrice(it) }),
-      hint: itemInfo(it, heroFaction()).lines.slice(0, -1).map((l) => l.text).slice(0, 3).join(' · '),
-      action: () => { sellItem(it.uid); playSfx(this, 'ui_coins'); save(); this.sellMenu(); },
-    }));
-    opts.push({ label: t('common.back'), action: () => this.gearShop() });
-    this.show(t('shop.sell'), t('shop.sellText'), opts);
+    const fac = heroFaction();
+    const eqList = Object.values(r.equip ?? {}).filter((e): e is ItemInst => !!e);
+    const sets = setCounts(eqList);
+    const places = slotsFor(it);
+    // the item it would replace: a free place = nothing; rings: the weaker of the two
+    const worn = places.map((k) => r.equip?.[k] ?? null);
+    const free = worn.some((e) => !e);
+    const sum = (e: ItemInst) => Object.values(itemStats(e, fac)).reduce((a, v) => a + (v ?? 0), 0);
+    const replaced = free ? null : [...worn as ItemInst[]].sort((a, b) => sum(a) - sum(b))[0];
+    const BW = 420;
+    const c = this.add.container(0, 0);
+    const col1 = this.add.container(18, 14);
+    const h1 = itemInfoBlock(this, col1, 0, 30, BW, itemInfo(it, fac, ITEMS[it.id].set ? (sets[ITEMS[it.id].set!] ?? 0) + 1 : 0), 21);
+    col1.add(this.add.text(0, 0, t(owned ? 'shop.tipOwned' : 'shop.tipOffer'), textStyle(19, '#a89a80', true)));
+    const col2 = this.add.container(18 + BW + 30, 14);
+    let h2 = 30;
+    col2.add(this.add.text(0, 0, t('shop.tipWorn'), textStyle(19, '#a89a80', true)));
+    // a free place (also the second ring place): nothing is replaced
+    const shown = free ? [] : worn.filter((e): e is ItemInst => !!e);
+    if (!shown.length) {
+      col2.add(this.add.text(0, 30, t('shop.tipFree', { slot: t(`itemSlot.${ITEMS[it.id].slot}`) }), { ...textStyle(21, '#9fe39f'), wordWrap: { width: BW } }));
+      h2 = 60;
+    }
+    for (const e of shown) {
+      if (shown.length > 1 && e !== replaced) continue;   // two rings: show the one that would go
+      h2 += itemInfoBlock(this, col2, 0, h2, BW, itemInfo(e, fac, ITEMS[e.id].set ? sets[ITEMS[e.id].set!] ?? 0 : 0), 21) + 8;
+    }
+    // change of the hero's values (attack, defence, spell power, knowledge, leadership)
+    const a = itemStats(it, fac), b = replaced ? itemStats(replaced, fac) : {};
+    const diff = STAT_KEYS.map((k) => [k, (a[k] ?? 0) - (b[k] ?? 0)] as const).filter(([, v]) => v !== 0);
+    const top = Math.max(h1 + 30, h2) + 24;
+    const line = this.add.graphics();
+    line.lineStyle(2, 0x5a4a3a, 1).lineBetween(18, top, 18 + BW * 2 + 30, top);
+    const parts = diff.map(([k, v]) => `${v > 0 ? '+' : '−'}${Math.abs(v)} ${t(`stat.${k}`)}`);
+    const dt = this.add.text(18, top + 10, `${t('shop.tipChange')} ${parts.length ? parts.join(', ') : t('shop.tipNoChange')}`, {
+      ...textStyle(22, '#efe3c8', true), wordWrap: { width: BW * 2 + 20 },
+    });
+    // colour each part: green better, red worse
+    if (parts.length) {
+      const good = diff.every(([, v]) => v > 0), bad = diff.every(([, v]) => v < 0);
+      dt.setColor(good ? '#9fe39f' : bad ? '#e07a6a' : '#ffe9a8');
+    }
+    const note = this.add.text(18, top + 14 + dt.height, t('shop.tipNote'), { ...textStyle(17, '#a89a80'), wordWrap: { width: BW * 2 + 20 } });
+    const w = BW * 2 + 66, h = top + 24 + dt.height + note.height;
+    c.add([this.tipBox(w, h), col1, col2, line, dt, note]);
+    this.placeTip(c, w, h, x, y, where);
   }
 
   private rest(): void {

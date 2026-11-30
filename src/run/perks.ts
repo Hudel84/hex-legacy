@@ -198,7 +198,7 @@ export const perkIconPath = (p: PerkDef): string => `icons/${p.kind === 'talent'
 
 const WEIGHT: Record<Rarity, number> = { common: 60, rare: 30, legendary: 7 };
 
-interface Owner { heroId: string; faction: string; talents?: string[]; artifacts?: string[] }
+export interface Owner { heroId: string; faction: string; talents?: string[]; artifacts?: string[] }
 
 function eligible(p: PerkDef, o: Owner): boolean {
   const owned = [...(o.talents ?? []), ...(o.artifacts ?? [])];
@@ -211,7 +211,8 @@ function eligible(p: PerkDef, o: Owner): boolean {
 
 /** Pick `n` different perks of a kind, weighted by rarity; hero perks are more likely. */
 /** Shop price of an artifact (v0.19: x1.5, v0.19.1: higher again). */
-export const artifactPrice = (p: { rarity: string }): number => (p.rarity === 'legendary' ? 400 : p.rarity === 'rare' ? 275 : 200);
+/** Shop price of an artifact (v0.22: +20–25 %, clearly above equipment; v0.19: 200/275/400). */
+export const artifactPrice = (p: { rarity: string }): number => (p.rarity === 'legendary' ? 480 : p.rarity === 'rare' ? 340 : 250);
 
 export function offer(kind: 'talent' | 'artifact', n: number, o: Owner, rng: Rng, minRarity?: Rarity): PerkDef[] {
   let pool = PERKS.filter((p) => p.kind === kind && eligible(p, o));

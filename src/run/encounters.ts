@@ -122,18 +122,6 @@ function playerPower(r: RunState): number {
 
 export const TREASURE_GOBLIN = 'neutral_treasure_goblin';
 
-/** Shop (v0.19, Ben 27.11.): neutral creatures of the current biome to hire, tier rising with the floor like enemies. */
-export function shopNeutrals(g: { shuffle<T>(a: T[]): T[] }, floor: number, r: RunState = run(), n = 2): string[] {
-  const groups = r.act >= 2 && BIOME_GROUPS[r.biome] ? BIOME_GROUPS[r.biome].flat() : Object.values(GROUPS).flat();
-  const maxTier = r.act === 1 ? (floor < 2 ? 2 : floor < 5 ? 3 : 4) : r.act === 2 ? (floor < 2 ? 3 : floor < 6 ? 4 : 5) : (floor < 2 ? 4 : floor < 6 ? 5 : 6);
-  const pool = [...new Set(groups)].filter((id) => id.startsWith('neutral_') && id !== TREASURE_GOBLIN && UNITS[id] && UNITS[id].tier <= maxTier
-    && !r.army.some((s) => s.unitId === id));
-  // prefer the stronger creatures of the allowed tiers
-  const strong = pool.filter((id) => UNITS[id].tier >= maxTier - 1);
-  return g.shuffle(strong.length >= n ? strong : pool).slice(0, n);
-}
-/** Price of a neutral creature in the shop: 60 + 40 x tier (before discount; v0.19.0: 50 + 30 x tier). */
-export const neutralPrice = (id: string): number => 60 + 40 * UNITS[id].tier;
 export const TREASURE_CHANCE = 0.1;
 
 /** early: extra factor for the very first fights of a run (index = global floor), so a fresh run without city can win its first fight (27.11.). */
