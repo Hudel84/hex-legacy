@@ -564,7 +564,9 @@ export class NodeScene extends Phaser.Scene {
         label: t('event.toBattle'),
         action: () => {
           const node = nodeById(run().currentNode!);
-          const cfg = battleConfig(node, buildEnemy({ ...node, type: 'battle' }, b.group), b.rewardMul);
+          const enemy = buildEnemy({ ...node, type: 'battle' }, b.group);
+          run().pendingNode = { node: node.id, kind: 'battle', enemy, rewardMul: b.rewardMul };
+          const cfg = battleConfig(node, enemy, b.rewardMul);
           save();
           this.scene.start('Battle', { config: cfg });
         },

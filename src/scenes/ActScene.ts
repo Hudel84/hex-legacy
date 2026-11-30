@@ -52,6 +52,7 @@ export class ActScene extends Phaser.Scene {
     const go = new Button(this, w / 2, h - 110, t(this.final ? 'act.toFinal' : 'act.continue'), {
       style: 'red', width: 420, fontSize: 30,
       onClick: () => {
+        if (this.final && run().currentNode !== null) run().pendingNode = { node: run().currentNode!, kind: 'final' };
         save();
         if (this.final) this.scene.start('Battle', { config: finalConfig() });
         else this.scene.start('Map');

@@ -7,6 +7,7 @@ import { heroById } from './heroes';
 import { perkById, sideMods, runFactor, PERKS, type PerkDef, type RunKey } from './perks';
 import { THEMES, START_THEME, MAX_THEMES, MAX_RANK, themeById, basePerkId } from './talents';
 import type { SideMods } from '../battle/mods';
+import type { EnemyArmy } from './encounters';
 import { Rng } from './rng';
 import { bonus, unitUnlocked, FACTION_RES, type Res } from '../meta/meta';
 import { SPELLS, FACTION_SCHOOLS, MAX_SPELL_LEVEL, MAX_FOREIGN_LEVEL, type SpellSlot, type School } from '../battle/spells';
@@ -48,7 +49,8 @@ export interface RunState {
   pending?: { kind: 'reward'; nodeId: number } | null;
   seenEvents?: string[];
   /** A choice node (event, rest, shrine) that was entered but not finished: reopened after a reload. */
-  pendingNode?: { node: number; kind: string; eventId?: string };
+  /** unfinished node (event/rest/shrine; v0.22.3 also 'battle' with its enemy army and 'final'): reopened on continue */
+  pendingNode?: { node: number; kind: string; eventId?: string; enemy?: EnemyArmy; rewardMul?: number };
   loot: Partial<Record<Res, number>>;
   talents?: string[];
   artifacts?: string[];

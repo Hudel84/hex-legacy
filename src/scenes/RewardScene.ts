@@ -88,6 +88,7 @@ export class RewardScene extends Phaser.Scene {
   }
 
   create(): void {
+    delete run().pendingNode;   // the battle is won (v0.22.3)
     if (this.cfg.final) { save(); this.scene.start('RunEnd', { won: true }); return; }
     const { width: w, height: h } = this.scale;
     const r = run();

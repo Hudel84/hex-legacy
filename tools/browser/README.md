@@ -23,6 +23,7 @@ Serve the build first: `npm run build && python3 -m http.server 4174 --directory
 - `elites.mjs` – units in battle: `[unitId,unitId,…] [name]` (v0.22.2: rune sentinel facing, magma salamander on 2 hexes) → /tmp/shots/elites_<name>.png
 - `elitereward.mjs` – elite reward: hover on the item card compares with the equipped item → /tmp/shots/elitereward*.png
 - `voidgod.mjs` – final battle: Void God life, a call at the start of every round (spawn / tentacles) → /tmp/shots/voidgod_*.png
+- `reloadbattle.mjs` – v0.22.3 reload in the middle of a battle: "Continue" starts the same battle again (same enemies, round 1), a won battle is done, the final battle comes back too
 - `mobile.mjs` – v0.21 phones (touch emulation): rotate hint in portrait, canvas fits landscape also with browser bars, full screen button, very large text by default, map (hold a node / drag from a node: no travel), battle (tap = preview + "tap again", second tap attacks, hold = unit card) → /tmp/shots/mob_*.png. `?touch` forces touch texts/buttons on a desktop browser
 - `fixtest2.mjs` – battle against chosen enemy units (check facing of sprites)
 

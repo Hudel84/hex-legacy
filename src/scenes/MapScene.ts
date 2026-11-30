@@ -12,7 +12,7 @@ import { img, sfx, loadRunUi } from '../core/assets';
 import { run, save, availableNodes, nodeById, rng, commitRng, count , heroTotals, nextPendingUp, levelUpUnit } from '../run/state';
 import { openUpgradeChoice } from '../ui/upgradeUi';
 import type { MapNode, NodeType } from '../run/mapgen';
-import { buildEnemy, battleConfig } from '../run/encounters';
+import { buildEnemy, battleConfig, finalConfig } from '../run/encounters';
 import { EVENT_IDS } from '../run/events';
 import { heroById } from '../run/heroes';
 import { ArmyPanel } from '../ui/ArmyPanel';
@@ -75,7 +75,14 @@ export class MapScene extends Phaser.Scene {
     // a talent rank whose upgrade was not chosen yet (start talent, reload): choose it first
     if (r.pendingTalent) { this.time.delayedCall(0, () => this.scene.start('Talent')); return; }
     const p = r.pendingNode;
-    if (p && p.node === r.currentNode) { this.time.delayedCall(0, () => this.scene.start('Node', { kind: p.kind, eventId: p.eventId })); }
+    if (p && p.node === r.currentNode) {
+      this.time.delayedCall(0, () => {
+        // an unfinished battle (reload in the middle of it, v0.22.3): the same battle again from the start
+        if (p.kind === 'battle' && p.enemy) this.scene.start('Battle', { config: battleConfig(nodeById(p.node), p.enemy, p.rewardMul) });
+        else if (p.kind === 'final') this.scene.start('Battle', { config: finalConfig() });
+        else this.scene.start('Node', { kind: p.kind, eventId: p.eventId });
+      });
+    }
     else if (p) { delete r.pendingNode; save(); }
     // city smithy (v0.20.7): the start units' first level comes with a chosen upgrade
     if (!(p && p.node === r.currentNode) && nextPendingUp(r)) this.time.delayedCall(0, () => this.smithyChoice());
@@ -334,7 +341,10 @@ export class MapScene extends Phaser.Scene {
   private enter(n: MapNode): void {
     switch (n.type) {
       case 'battle': case 'elite': case 'boss': {
-        const cfg = battleConfig(n, buildEnemy(n));
+        // v0.22.3: the battle counts as open until it is won/lost – a reload starts it again (same enemies)
+        const enemy = buildEnemy(n);
+        run().pendingNode = { node: n.id, kind: 'battle', enemy };
+        const cfg = battleConfig(n, enemy);
         save();
         this.scene.start('Battle', { config: cfg });
         break;
