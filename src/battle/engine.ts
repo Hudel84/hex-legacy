@@ -87,6 +87,9 @@ function rng(seed: number): () => number {
 }
 
 /** Harmful statuses that holy heal can remove. */
+/** Hero traps: damage = base + atk × hero attack + power × spell power (× (1 + trap damage bonus)). */
+export const TRAP_DMG = { base: 8, atk: 2.2, power: 2.2 };
+
 const NEGATIVE = new Set<StatusId>(['poison', 'atkDown', 'defDown', 'slow', 'fear', 'root', 'burn', 'confused']);
 
 const START_ROWS: Record<number, number[]> = { 1: [3], 2: [2, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5] };
@@ -114,7 +117,8 @@ export class Battle {
   belts: Record<Side, string[]> = { player: [], enemy: [] };
   /** Belt places used up in this battle (removed from the run afterwards). */
   usedItems: Record<Side, number[]> = { player: [], enemy: [] };
-  /** Traps on the board: hex key -> owner side and damage share. */
+  /** Traps on the board: hex key -> owner side and damage share of the victim's HP (boss traps);
+   *  share 0 = hero trap, damage from the hero's attack and spell power (v0.22.4). */
   traps = new Map<string, { side: Side; share: number }>();
   /** Stacks that ran away (treasure goblins). */
   fled = new Set<number>();
@@ -594,7 +598,15 @@ export class Battle {
     return laid;
   }
 
-  /** A stack that ends its move on an enemy trap is hurt and rooted. Returns true if a trap sprang. */
+  /** Damage of a hero trap (talent Traps, relic King's Signet) before trap-damage bonus (Ben 01.12.: scales with
+   *  attack and spell power instead of the victim's HP - a share of HP was far too strong against bosses). */
+  trapBase(side: Side): number {
+    const h = this.heroes[side];
+    return TRAP_DMG.base + TRAP_DMG.atk * h.atk + TRAP_DMG.power * (h.power ?? 0);
+  }
+
+  /** A stack that ends its move on an enemy trap is hurt (no longer rooted since v0.22.4; it still stops there).
+   *  Returns true if a trap sprang. */
   private springTraps(s: Stack, ev: BattleEvent[]): boolean {
     for (const c of this.cells(s)) {
       const k = key(c);
@@ -603,9 +615,9 @@ export class Battle {
       this.traps.delete(k);
       ev.push({ type: 'trap', hex: c, side: tr.side, on: false, uid: s.uid });
       const tm = this.mods[tr.side];
-      const dmg = Math.max(1, Math.round(this.hpTotal(s) * tr.share * (1 + tm.trapDmg)));
+      const raw = tr.share > 0 ? this.hpTotal(s) * tr.share : this.trapBase(tr.side) * (1 - this.sm(s).taken);
+      const dmg = Math.max(1, Math.round(raw * (1 + tm.trapDmg)));
       this.hurt(s, dmg, ev, 'trap');
-      if (s.count > 0) this.addStatus(s, 'root', 2, 1, ev);
       if (s.count > 0 && tm.trapPoison > 0) this.addStatus(s, 'poison', 3, Math.max(1, Math.round(dmg * 0.3)), ev);
       if (s.count > 0 && tm.trapSlow > 0) this.addStatus(s, 'slow', 2, 1, ev);
       if (s.count > 0 && tm.trapStun > 0 && !s.def.sizeScale) this.addStatus(s, 'stun', 1, 1, ev);
@@ -697,7 +709,7 @@ export class Battle {
     const skill = (name: string) => ev.push({ type: 'skill', side, name: `skill.${name}` });
     if (m.traps > 0) {
       const at = ev.length;
-      if (this.layTraps(side, m.traps, 0.1, 3 * m.traps, ev)) ev.splice(at, 0, { type: 'skill', side, name: 'skill.traps' });
+      if (this.layTraps(side, m.traps, 0, 3 * m.traps, ev)) ev.splice(at, 0, { type: 'skill', side, name: 'skill.traps' });
     }
     if (m.entangle > 0 && r % 2 === 1) {
       const t = foes().filter((e) => !e.def.flying && !this.immune(e, 'root')).sort((a, b) => this.power(b) - this.power(a))[0];

@@ -1,5 +1,5 @@
 // Player traps (v0.20.2): enemies cannot see them and walk in. Counts sprung traps and checks that a stack
-// caught on the way stops on the trap. Usage: npx tsx sim/trap_test.ts [battles]
+// caught on the way stops on the trap and is not rooted (v0.22.4). Usage: npx tsx sim/trap_test.ts [battles]
 import { Battle } from '../src/battle/engine';
 import { UNITS } from '../src/data/units';
 import { combine } from '../src/battle/mods';
@@ -22,6 +22,7 @@ for (let i = 0; i < N; i++) {
         sprung++;
         const st = b.stack(e.uid)!;
         if (!b.cells(st).some((c) => c.col === e.hex.col && c.row === e.hex.row)) bad++;   // must stand on the trap
+        if (st.statuses.some((x) => x.id === 'root')) bad++;   // v0.22.4: traps no longer root
       }
     }
   }

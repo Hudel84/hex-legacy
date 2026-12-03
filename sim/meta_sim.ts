@@ -131,7 +131,7 @@ for (let c = 0; c < CAMPAIGNS; c++) {
   if (!FULL) reset();
   let total = 0;
   for (let k = 0; k < MAX_RUNS; k++) {
-    const heroes = HEROES.filter((h) => heroUnlocked(h.id));
+    const heroes = HEROES.filter((h) => (process.env.HERO ? h.id === process.env.HERO : heroUnlocked(h.id)));   // HERO=<id>: only this hero
     const hero = heroes[(k + c) % heroes.length];
     const res = simRun(hero.id, 5000 + c * 1000 + k);
     total += res.minutes;
