@@ -86,10 +86,10 @@ function rng(seed: number): () => number {
   };
 }
 
-/** Harmful statuses that holy heal can remove. */
 /** Hero traps: damage = base + atk × hero attack + power × spell power (× (1 + trap damage bonus)). */
 export const TRAP_DMG = { base: 8, atk: 2.2, power: 2.2 };
 
+/** Harmful statuses that holy heal can remove. */
 const NEGATIVE = new Set<StatusId>(['poison', 'atkDown', 'defDown', 'slow', 'fear', 'root', 'burn', 'confused']);
 
 const START_ROWS: Record<number, number[]> = { 1: [3], 2: [2, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5] };
