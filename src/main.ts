@@ -26,6 +26,24 @@ import { ActScene } from './scenes/ActScene';
 const params = new URLSearchParams(location.search);
 const testMode = params.has('test');
 
+// Phaser suspends/resumes the audio context on blur, focus and when the tab becomes visible again
+// without handling the promise. On iPad/iPhone that can fail (e.g. app switch, lock screen) and showed
+// an empty error box (v0.22.5). Mark those promises as handled; callers still see the result.
+for (const C of [window.AudioContext, (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext]) {
+  const proto = C?.prototype as (AudioContext & { __hexSafe?: boolean }) | undefined;
+  if (!proto || proto.__hexSafe) continue;
+  proto.__hexSafe = true;
+  for (const m of ['resume', 'suspend'] as const) {
+    const orig = proto[m];
+    if (typeof orig !== 'function') continue;
+    proto[m] = function (this: AudioContext): Promise<void> {
+      const p = orig.call(this);
+      p?.catch?.(() => undefined);
+      return p;
+    };
+  }
+}
+
 installTextScale();
 installTouch();
 const game = new Phaser.Game({
@@ -64,5 +82,24 @@ function showError(msg: string): void {
   const scenes = game.scene.getScenes(true).map((s) => s.scene.key).join(', ');
   box.textContent = `Fehler / Error (v${VERSION}) – ${scenes}\n${msg}`.slice(0, 900);
 }
-window.addEventListener('error', (e) => showError(`${e.message}\n${(e.error as Error | undefined)?.stack?.split('\n').slice(1, 4).join('\n') ?? ''}`));
-window.addEventListener('unhandledrejection', (e) => showError(String((e.reason as Error)?.stack ?? e.reason)));
+/** Message + the first stack lines (6, so the game's own caller is visible below Phaser's functions). */
+function describe(err: unknown, fallback = ''): string {
+  if (err && typeof err === 'object') {
+    const e = err as { name?: string; message?: string; stack?: string };
+    const head = [e.name, e.message].filter(Boolean).join(': ') || fallback || Object.prototype.toString.call(err);
+    const stack = (e.stack ?? '').split('\n').filter((l) => l.trim() && !(e.message && l.includes(e.message))).slice(0, 6).join('\n');
+    return stack ? `${head}\n${stack}` : head;
+  }
+  return String(err ?? fallback) || fallback || '(no details)';
+}
+window.addEventListener('error', (e) => {
+  // "Script error." without details comes from a foreign script (browser extension, translator): not ours
+  if (!e.error && /^script error\.?$/i.test(e.message ?? '')) { console.warn('foreign script error ignored'); return; }
+  showError(describe(e.error, e.message));
+});
+window.addEventListener('unhandledrejection', (e) => {
+  const r = e.reason as { name?: string } | undefined;
+  // the browser refused to start/stop sound or a video (no user gesture yet, app in the background): harmless
+  if (r && ['NotAllowedError', 'AbortError', 'InvalidStateError'].includes(r.name ?? '')) { console.warn('ignored', r); return; }
+  showError(describe(e.reason, 'Promise rejected'));
+});

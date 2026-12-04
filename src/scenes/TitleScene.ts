@@ -18,6 +18,9 @@ export class TitleScene extends Phaser.Scene {
 
   create(): void {
     const { width: w, height: h } = this.scale;
+    // the scene object is reused on every visit: forget the (destroyed) buttons of the last one,
+    // otherwise a language change renamed them too and crashed (v0.22.6)
+    this.buttons = [];
 
     // background: still image first, the looping video fades in on top once it plays
     this.add.image(w / 2, h / 2, 'title_keyart').setDisplaySize(w, h);
