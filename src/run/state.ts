@@ -58,6 +58,8 @@ export interface RunState {
   themes?: { id: string; rank: number }[];
   /** A rank was gained, its upgrade (1 of 3 / legendary 1 of 2) is not chosen yet. */
   pendingTalent?: { theme: string; rank: number } | null;
+  /** Level-ups from experience outside battles (events, v0.23): chosen on the way back to the map. */
+  pendingLevels?: number;
   power?: number;          // spell power (Zauberkraft)
   knowledge?: number;      // 10 mana per point (Wissen)
   spells?: SpellSlot[];

@@ -102,11 +102,16 @@ while (Date.now() - t0 < LIMIT) {
         return 'reward';
       }
       if (key === 'Node') {
-        if (sc._done === sc.box) return 'node-wait';
-        sc._done = sc.box;
+        // the box is reused by every page of the node: its first child is new on each page
+        if (sc._done === sc.box.list[0]) return 'node-wait';
+        sc._done = sc.box.list[0];
         if (sc.kind === 'event') {
-          const evs = sc.box; void evs;
-          sc.leave(); return `event ${sc.eventId}`;
+          // v0.23: take the first possible option (then "continue" / "to battle") instead of leaving at once
+          const row = sc.box.list.find((o) => o.list && o.input?.enabled);
+          if (!row) { sc.leave(); return `event ${sc.eventId} (left)`; }
+          row.emit('pointerup');
+          const r = hexRun();
+          return `event ${sc.eventId} gold=${r.gold} xp=${r.xp} lvl=${r.level} pl=${r.pendingLevels ?? 0}`;
         }
         if (sc.kind === 'shop' && hexRun().gold >= 60) { hexRun().gold -= 45; hexRun().atk += 1; }
         if (sc.kind === 'shop') { sc.gearShop?.(); sc.magicShop?.(); sc.training?.(); }

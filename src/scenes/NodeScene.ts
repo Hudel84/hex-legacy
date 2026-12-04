@@ -536,8 +536,8 @@ export class NodeScene extends Phaser.Scene {
     const r = run();
     const ev = eventById(this.eventId);
     this.show(t(`event.${ev.id}.title`), t(`event.${ev.id}.text`), ev.options.map((o) => ({
-      label: t(o.key),
-      hint: o.hint ? t(o.hint) : undefined,
+      label: t(o.key, o.vars?.(r)),
+      hint: o.hint ? t(o.hint, o.vars?.(r)) : undefined,
       enabled: o.can ? o.can(r) : true,
       action: () => this.outcome(o.run(r)),
     })));
@@ -573,6 +573,23 @@ export class NodeScene extends Phaser.Scene {
       }]);
       return;
     }
-    this.show(t(`event.${ev.id}.title`), t(o.text, vars), [this.leaveOpt(t('common.continue'))]);
+    this.show(t(`event.${ev.id}.title`), t(o.text, vars) + this.eventGains(o), [this.leaveOpt(t('common.continue'))]);
+  }
+
+  /** Experience, level-ups and finds of an event outcome (v0.23), as extra lines under its text. */
+  private eventGains(o: EventOutcome): string {
+    const out: string[] = [];
+    const f = o.found;
+    if (o.xp) out.push(t('event.gainXp', { x: o.xp }) + (o.levels ? `  ·  ${t('event.levelUp')}` : ''));
+    if (f?.loot && Object.keys(f.loot).length) out.push(t('event.cityLoot', { list: Object.entries(f.loot).map(([k, v]) => `+${v} ${t(`res.${k}`)}`).join(', ') }));
+    if (f?.artifact) { const p = perkById(f.artifact); out.push(`${t('treasure.artifact', { name: t(`perk.${p.id}`) })}\n${perkLines(p).join(' · ')}`); }
+    if (f?.spell) {
+      const lvl = run().spells?.find((x) => x.id === f.spell!.id)?.level ?? 1;
+      out.push(t(f.spell.kind === 'learn' ? 'treasure.spell' : 'treasure.spellUp', { spell: spellName(f.spell.id), n: lvl }));
+    }
+    if (f?.item && f.stash) out.push(t(`event.item_${f.stash.where}`, { name: itemName(f.item.id), n: f.stash.gold }));
+    for (const c of f?.cons ?? []) out.push(t(c.ok ? 'event.cons' : 'event.consSold', { name: consumableName(c.id) }));
+    if (out.length) playSfx(this, o.levels ? 'ui_levelup' : 'ui_reward');
+    return out.length ? `\n\n${out.join('\n')}` : '';
   }
 }

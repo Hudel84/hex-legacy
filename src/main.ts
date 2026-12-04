@@ -4,7 +4,8 @@ import { GAME_W, GAME_H, VERSION } from './core/theme';
 import { installTextScale } from './core/textScale';
 import { installTouch } from './core/touch';
 import { installMobile } from './core/mobile';
-import { run as currentRun, advanceAct } from './run/state';
+import { run as currentRun, advanceAct, setRun } from './run/state';
+import { EVENT_IDS, eventById } from './run/events';
 import { finalConfig, buildEnemy, battleConfig } from './run/encounters';
 import { UNITS } from './data/units';
 import { BootScene } from './scenes/BootScene';
@@ -64,7 +65,7 @@ installMobile(game);
 (window as unknown as { hexRun: typeof currentRun }).hexRun = currentRun;
 (window as unknown as { hexUnits: typeof UNITS }).hexUnits = UNITS;
 (window as unknown as { hexItems: typeof ITEMS }).hexItems = ITEMS;
-(window as unknown as { hexDebug: object }).hexDebug = { advanceAct, finalConfig, buildEnemy, battleConfig };
+(window as unknown as { hexDebug: object }).hexDebug = { advanceAct, finalConfig, buildEnemy, battleConfig, eventIds: EVENT_IDS, eventById, setRun };
 
 // Errors become visible for testers (a small box with the message, click to close),
 // so a bug report can include a screenshot instead of "the window was missing".

@@ -73,7 +73,8 @@ export class MapScene extends Phaser.Scene {
     this.busy = false;
     // an event, rest or shrine was not finished (reload, crash): open it again
     // a talent rank whose upgrade was not chosen yet (start talent, reload): choose it first
-    if (r.pendingTalent) { this.time.delayedCall(0, () => this.scene.start('Talent')); return; }
+    // level-ups from event experience (v0.23) are chosen here too
+    if (r.pendingTalent || (r.pendingLevels ?? 0) > 0) { this.time.delayedCall(0, () => this.scene.start('Talent')); return; }
     const p = r.pendingNode;
     if (p && p.node === r.currentNode) {
       this.time.delayedCall(0, () => {
