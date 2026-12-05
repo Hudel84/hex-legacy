@@ -2094,7 +2094,7 @@
   "asc.desc.10": "敌人强度再 +25%，最终战中虚空孳生体翻倍",
   "battle.heroScreen": "你的英雄：点击（或按 I）打开英雄界面",
   "hero.helpBattle": "战斗中只能查看。请在战斗结束后更换装备。",
-  "settings.inBattle": "语言和文字大小将从下一个画面起生效。",
+  "settings.inBattle": "文字大小将从下一个画面起生效。",
   "battle.tapAgain": "再次轻触",
   "title.homeScreenHint": "提示：要全屏游玩，请在 Safari 中点击“分享”→“添加到主屏幕”，然后从主屏幕启动游戏。",
   "battle.help.touch": "蓝色格子 = 移动。轻触敌人 = 预览，再次轻触 = 攻击。长按 = 详情。",

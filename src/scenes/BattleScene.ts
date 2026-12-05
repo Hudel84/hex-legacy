@@ -179,6 +179,9 @@ export class BattleScene extends Phaser.Scene {
   private targeting = false;
   private infoOpen: Phaser.GameObjects.Container | null = null;
   private btnSpell!: Button;
+  /** Names under the hero pictures, and the stack whose turn it is (language switch during a battle, v0.24.1). */
+  private heroLabels: Phaser.GameObjects.Text[] = [];
+  private turnStack: Stack | null = null;
   private manaText!: Phaser.GameObjects.Text;
   private castNote!: Phaser.GameObjects.Text;
   private spellTargeting: string | null = null;
@@ -199,6 +202,8 @@ export class BattleScene extends Phaser.Scene {
     this.logLines = [];
     this.auto = false;
     this.inputOpen = false;
+    this.heroLabels = [];
+    this.turnStack = null;
     this.targeting = false;
     this.infoOpen = null;
     this.spellTargeting = null;
@@ -214,7 +219,10 @@ export class BattleScene extends Phaser.Scene {
     loadAbilityIcons(this);
     const { width: w, height: h } = this.scale;
     const txt = this.add.text(w / 2, h / 2, '…', { fontFamily: FONT_TITLE, fontSize: '40px', color: COLOR.gold }).setOrigin(0.5);
-    this.load.on(Phaser.Loader.Events.PROGRESS, (p: number) => txt.setText(`${Math.round(p * 100)}%`));
+    // removed again when loading is done: later loads in this scene (e.g. a hero voice in a new language after a
+    // language switch) must not touch the destroyed text (crash v0.24.0)
+    const onProgress = (p: number) => { if (txt.active) txt.setText(`${Math.round(p * 100)}%`); };
+    this.load.on(Phaser.Loader.Events.PROGRESS, onProgress);
 
     const bg = this.cfg.background;
     if (!this.textures.exists(bg)) this.load.image(bg, `${A}backgrounds/${bg}.webp`);
@@ -288,7 +296,7 @@ export class BattleScene extends Phaser.Scene {
     if (!this.cache.audio.exists(amb)) this.load.audio(amb, audioUrls(`audio/ambient/${amb}.ogg`));
     for (const k of ['stinger_victory', 'stinger_defeat']) if (!this.cache.audio.exists(k)) this.load.audio(k, audioUrls(`audio/music/${k}.ogg`));
     if (this.cfg.playerHero) loadVoices(this, this.cfg.playerHero, ['battle', 'victory', 'spell']);
-    this.load.once(Phaser.Loader.Events.COMPLETE, () => txt.destroy());
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => { this.load.off(Phaser.Loader.Events.PROGRESS, onProgress); txt.destroy(); });
   }
 
   create(): void {
@@ -342,8 +350,8 @@ export class BattleScene extends Phaser.Scene {
       const eh = this.add.image(w - 125, 640, `herobattle_${this.cfg.enemyHero}`).setOrigin(0.5, 1).setFlipX(true);
       eh.setScale(380 / eh.height);
     }
-    fitWidth(this.add.text(125, 650, t(`hero.${this.cfg.playerHero}`), this.smallLabel()).setOrigin(0.5, 0), 240);
-    if (this.cfg.enemyHero) fitWidth(this.add.text(w - 125, 650, t(`hero.${this.cfg.enemyHero}`), this.smallLabel()).setOrigin(0.5, 0), 240);
+    this.heroLabels = [fitWidth(this.add.text(125, 650, t(`hero.${this.cfg.playerHero}`), this.smallLabel()).setOrigin(0.5, 0), 240)];
+    if (this.cfg.enemyHero) this.heroLabels.push(fitWidth(this.add.text(w - 125, 650, t(`hero.${this.cfg.enemyHero}`), this.smallLabel()).setOrigin(0.5, 0), 240));
     this.buildMagicHud();
 
     // grid
@@ -732,6 +740,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private awaitPlayer(s: Stack): Promise<void> {
+    this.turnStack = s;
     this.reach = this.battle.reachable(s);
     this.inputOpen = true;
     this.setButtonsEnabled(true);
@@ -741,6 +750,22 @@ export class BattleScene extends Phaser.Scene {
     this.infoText.setText(t('battle.yourTurn', { unit: unitName(s.def) }));
     this.drawHighlights();
     return new Promise((res) => { this.resolveInput = res; });
+  }
+
+  /** The language was switched in the settings during the battle (v0.24.1): buttons and labels at once. */
+  refreshLang(): void {
+    this.btnWait?.setLabel(t('battle.wait'));
+    this.btnDefend?.setLabel(t('battle.defend'));
+    this.btnAuto?.setLabel(t(this.auto ? 'battle.autoOn' : 'battle.auto'));
+    this.btnSpell?.setLabel(t('battle.spells'));
+    if (this.btnStart?.active) this.btnStart.setLabel(t('battle.start'));
+    this.heroLabels.forEach((l, i) => { if (l.active) l.setText(t(`hero.${i === 0 ? this.cfg.playerHero : this.cfg.enemyHero}`)); });
+    if (this.deploying) this.infoText.setText(t('battle.tacticsShort'));
+    else if (this.inputOpen && this.turnStack) {
+      this.infoText.setText(t('battle.yourTurn', { unit: unitName(this.turnStack.def) }));
+      this.updateAbilityButton(this.turnStack);
+    }
+    this.updateInitBar();
   }
 
   private updateAbilityButton(s?: Stack): void {

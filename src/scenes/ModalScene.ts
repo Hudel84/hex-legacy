@@ -200,8 +200,10 @@ export class ModalScene extends Phaser.Scene {
         this.scene.stop();
         if (!caller) return;
         this.scene.resume(caller);
-        // language or text size changed: rebuild the map (a battle keeps running and shows it from the next screen on)
+        // language or text size changed: rebuild the map; a battle keeps running, it switches its buttons and labels
+        // to the new language at once (v0.24.1), the text size comes with the next screen
         if (changed && caller !== 'Battle') this.scene.get(caller).scene.restart();
+        if (changed && caller === 'Battle') (this.scene.get('Battle') as unknown as { refreshLang?: () => void }).refreshLang?.();
       },
     });
   }

@@ -16,7 +16,7 @@ import { buildEnemy, battleConfig, finalConfig } from '../run/encounters';
 import { EVENT_IDS } from '../run/events';
 import { heroById } from '../run/heroes';
 import { ArmyPanel } from '../ui/ArmyPanel';
-import { panel, textStyle, titleStyle } from '../ui/widgets';
+import { panel, textStyle, titleStyle, fitWidth } from '../ui/widgets';
 import { Button, toast } from '../ui/Button';
 import { perkById, perkIconKey } from '../run/perks';
 
@@ -202,11 +202,13 @@ export class MapScene extends Phaser.Scene {
     right.add(this.add.text(200, 95, t(`biome.${r.biome}`), textStyle(24, '#e8dcc0')).setOrigin(0.5));
     if (ascOf(r) > 0) right.add(ascBadge(this, 318, 52, ascOf(r), 18));
     right.add(settingsButton(this, 92, 52, 54));   // settings during a run (v0.20.4)
+    // node legend in two columns (v0.24.1, Ben): leaves room below for many artifacts
     LEGEND.forEach((type, i) => {
-      const y = 150 + i * 50;
-      const ic = this.add.image(70, y, ICON[type]); ic.setScale(42 / Math.max(ic.width, ic.height));
+      const col = Math.floor(i / 4), row = i % 4;
+      const x = 48 + col * 182, y = 145 + row * 48;
+      const ic = this.add.image(x, y, ICON[type]); ic.setScale(40 / Math.max(ic.width, ic.height));
       right.add(ic);
-      right.add(this.add.text(110, y, t(`node.${type}`), textStyle(21)).setOrigin(0, 0.5));
+      right.add(fitWidth(this.add.text(x + 30, y, t(`node.${type}`), textStyle(20)).setOrigin(0, 0.5), 140));
     });
     // talents and artifacts with tooltips
     const perkGrid = (title: string, ids: string[], y0: number): number => {
@@ -250,7 +252,7 @@ export class MapScene extends Phaser.Scene {
       });
       return y0 + (themes.length ? 140 : 60);
     };
-    let py0 = themeGrid(560);
+    let py0 = themeGrid(350);
     const legacy = (r.talents ?? []).filter((id) => perkById(id)?.legacy);
     if (legacy.length) py0 = perkGrid(t('map.oldTalents'), legacy, py0);
     py0 = perkGrid(t('map.artifacts'), r.artifacts ?? [], py0 + 6);
