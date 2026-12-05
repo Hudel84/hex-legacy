@@ -60,6 +60,15 @@ const ROW_STEP = HEX_R * 1.5 * SQUASH;
 const GRID_X0 = (1920 - (9 * HEX_W + HEX_W / 2)) / 2 + HEX_W / 2;
 const GRID_Y0 = 430;
 const TIER_SCALE = [0, 0.8, 0.9, 1.0, 1.1, 1.28, 1.45];
+/** Battle backgrounds are zoomed from the bottom edge so the hex grid lies on open ground and not in the trees,
+ *  ruins or crystals behind it (v0.24.2, Ben). The images are exported 2400 px wide, so they stay sharp. */
+const BG_ZOOM: Record<string, number> = {
+  bg_act1_meadows: 1.1, bg_act1_autumn_forest: 1.25, bg_act1_rocky_coast: 1.15,
+  bg_act2_graveyard: 1.2, bg_act2_snowy_pass: 1.1, bg_act2_swamp_ruins: 1.25,
+  bg_act3_crystal_cavern: 1.2, bg_act3_demon_wasteland: 1.2, bg_act3_volcanic: 1.2,
+};
+/** Grid lines of the back rows fade out softly into the background (row 0 = back). */
+const ROW_FADE = [0.3, 0.65];
 const BASE_H = 150;
 
 function hexCenter(h: Hex): { x: number; y: number } {
@@ -305,21 +314,23 @@ export class BattleScene extends Phaser.Scene {
 
     // background with animated loop on top
     const bgKey = this.cfg.background;
-    this.add.image(w / 2, h / 2, bgKey).setDisplaySize(w, h).setDepth(-2);
+    const z = BG_ZOOM[bgKey] ?? 1;
+    this.add.image(w / 2, h, bgKey).setOrigin(0.5, 1).setDisplaySize(w * z, h * z).setDepth(-2);
     if (this.cache.video.exists(`${bgKey}_loop`)) this.addLoop(bgKey);
     this.build();
   }
 
   private addLoop(bgKey: string): void {
     const { width: w, height: h } = this.scale;
-    const vid = this.add.video(w / 2, h / 2, `${bgKey}_loop`).setAlpha(0).setDepth(-1);
+    const z = BG_ZOOM[bgKey] ?? 1;   // same zoom as the still image, from the bottom edge
+    const vid = this.add.video(w / 2, h, `${bgKey}_loop`).setOrigin(0.5, 1).setAlpha(0).setDepth(-1);
     vid.setLoop(true); vid.setMute(true); vid.play(true);
     vid.on(Phaser.GameObjects.Events.VIDEO_COMPLETE, () => { vid.seekTo(0); vid.play(true); });
     const poll = this.time.addEvent({
       delay: 100, repeat: 80, callback: () => {
         const el = vid.video;
         if (el && el.readyState >= 2 && el.currentTime > 0 && vid.frame.width > 1) {
-          poll.remove(); vid.setDisplaySize(w, h);
+          poll.remove(); vid.setDisplaySize(w * z, h * z);
           this.tweens.add({ targets: vid, alpha: 1, duration: 800 });
         }
       },
@@ -685,8 +696,9 @@ export class BattleScene extends Phaser.Scene {
     g.clear();
     for (const h of allHexes()) {
       if (this.battle.obstacles.has(key(h))) continue;
-      g.fillStyle(0x000000, 0.10).fillPoints(hexPoly(h, 2), true);
-      g.lineStyle(2, 0xfff2cc, 0.28).strokePoints(hexPoly(h, 2), true, true);
+      const f = ROW_FADE[h.row] ?? 1;
+      g.fillStyle(0x000000, 0.10 * f).fillPoints(hexPoly(h, 2), true);
+      g.lineStyle(2, 0xfff2cc, 0.28 * f).strokePoints(hexPoly(h, 2), true, true);
     }
   }
 
