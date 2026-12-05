@@ -21,10 +21,10 @@ export function rateLoot<T extends Partial<Record<string, number>>>(loot: T, mul
   return Object.fromEntries(Object.entries(loot).map(([k, v]) => [k, Math.ceil((v ?? 0) * mult)])) as T;
 }
 
-/** 1.5 -> "×1.5" (en) / "×1,5" (de). */
+/** 1.5 -> "×1.5" (en, zh) / "×1,5" (de, ru, pl). */
 export function fmtMult(m: number, lang = 'en'): string {
   const v = String(Math.round(m * 100) / 100);
-  return '×' + (lang === 'de' ? v.replace('.', ',') : v);
+  return '×' + (['de', 'ru', 'pl'].includes(lang) ? v.replace('.', ',') : v);
 }
 
 export const rankByLetter = (r?: string) => RANKS.find((x) => x.rank === r);

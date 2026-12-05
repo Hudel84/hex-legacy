@@ -2,13 +2,13 @@ import Phaser from 'phaser';
 import { audioUrls } from './assets';
 import { settings } from './settings';
 
-/** Hero voice lines (ElevenLabs, EN + DE): audio/voice/vo_<lang>_<heroId>_<line>.ogg */
+/** Hero voice lines (ElevenLabs, EN, DE, RU, PL, ZH – same language as the texts): audio/voice/vo_<lang>_<heroId>_<line>.ogg */
 export type VoiceLine = 'select' | 'battle' | 'victory' | 'spell';
 
 let current: Phaser.Sound.BaseSound | null = null;
 
 export function voiceKey(heroId: string, line: VoiceLine): string {
-  return `vo_${settings.lang === 'de' ? 'de' : 'en'}_${heroId}_${line}`;
+  return `vo_${settings.lang}_${heroId}_${line}`;
 }
 
 /** Queue voice lines of one hero in the scene's preload. */

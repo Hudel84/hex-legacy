@@ -117,7 +117,7 @@ export class RewardScene extends Phaser.Scene {
     this.clear();
     this.layer.add(this.add.text(w / 2, 120, t('reward.title'), titleStyle(64)).setOrigin(0.5));
     this.layer.add(stat(this, w / 2 - 170, 260, 'icon_gold', `+${this.cfg.reward.gold}`, 40));
-    this.layer.add(this.add.text(w / 2 + 60, 260, `+${this.cfg.reward.xp} XP`, textStyle(40, '#bcd8f0', true)).setOrigin(0, 0.5));
+    this.layer.add(this.add.text(w / 2 + 60, 260, `+${this.cfg.reward.xp} ${t('common.xp')}`, textStyle(40, '#bcd8f0', true)).setOrigin(0, 0.5));
     this.layer.add(this.add.text(w / 2, 345, t('reward.loot'), textStyle(24, '#e8dcc0')).setOrigin(0.5));
     this.layer.add(resRow(this, w / 2, 395, this.loot, 30, '+'));
     if (this.rank) {

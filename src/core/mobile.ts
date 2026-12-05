@@ -51,6 +51,9 @@ export function toggleFullscreen(): void {
 const ROTATE_TEXT = {
   de: { title: 'Bitte das Gerät drehen', body: 'Hex Legacy wird im Querformat gespielt.', skip: 'Trotzdem spielen' },
   en: { title: 'Please rotate your device', body: 'Hex Legacy is played in landscape.', skip: 'Play anyway' },
+  ru: { title: 'Поверните устройство', body: 'В Hex Legacy играют в горизонтальном положении.', skip: 'Всё равно играть' },
+  pl: { title: 'Obróć urządzenie', body: 'W Hex Legacy gra się w orientacji poziomej.', skip: 'Graj mimo to' },
+  zh: { title: '请旋转设备', body: 'Hex Legacy 需要横屏游玩。', skip: '仍然开始' },
 };
 
 /** Set up the page for phones/tablets: keep the canvas fitted to the visible screen and show the rotate hint. */

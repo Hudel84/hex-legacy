@@ -28,3 +28,8 @@ Serve the build first: `npm run build && python3 -m http.server 4174 --directory
 - `fixtest2.mjs` – battle against chosen enemy units (check facing of sprites)
 
 `?test` exposes `game`, `hexRun()` and `hexDebug.battleConfig(node, enemy)` on `window`.
+
+## Sprachen (v0.24)
+- `node lang_tour.mjs <en|de|ru|pl|zh> [Textgröße 0-2]` – Rundgang durch 17 Bildschirme (Titel, Heldenwahl, Karte, Taktik, Kampf, Belohnung, Händler, Events, Held, Stufenaufstieg, Stadt) → `/tmp/shots/tour_<lang>_*.png`.
+- `node lang_shots.mjs <lang> [Textgröße]` – Titel + Einstellungen (+ `SCENES=HeroSelect,...`), zeigt geladene Schrift-Dateien.
+- `LANG_GAME=ru node ap2.mjs ...` – Autoplay in einer anderen Sprache (Texte, Schriften, Heldenstimmen).

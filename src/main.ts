@@ -2,6 +2,7 @@ import { ITEMS } from './run/items';
 import Phaser from 'phaser';
 import { GAME_W, GAME_H, VERSION } from './core/theme';
 import { installTextScale } from './core/textScale';
+import { installCjkWrap } from './core/cjkWrap';
 import { installTouch } from './core/touch';
 import { installMobile } from './core/mobile';
 import { run as currentRun, advanceAct, setRun } from './run/state';
@@ -45,6 +46,7 @@ for (const C of [window.AudioContext, (window as unknown as { webkitAudioContext
   }
 }
 
+installCjkWrap();
 installTextScale();
 installTouch();
 const game = new Phaser.Game({

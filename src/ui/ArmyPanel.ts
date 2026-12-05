@@ -79,7 +79,7 @@ export class ArmyPanel extends Phaser.GameObjects.Container {
     bar.fillStyle(0x000000, 0.6).fillRoundedRect(70, 322, 260, 14, 6);
     bar.fillStyle(0x7ec8ff, 1).fillRoundedRect(72, 324, Math.max(4, 256 * Math.min(1, r.xp / need)), 10, 5);
     c.add(bar);
-    c.add(sc.add.text(200, 342, `${r.xp} / ${need} XP`, textStyle(19, '#d6ecff')).setOrigin(0.5, 0));
+    c.add(sc.add.text(200, 342, `${r.xp} / ${need} ${t('common.xp')}`, textStyle(19, '#d6ecff')).setOrigin(0.5, 0));
 
     c.add(stat(sc, 60, 400, 'icon_gold', String(r.gold)));
     const tot = heroTotals(r);

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { t, setLang } from '../core/i18n';
-import { settings, saveSettings, type Lang } from '../core/settings';
+import { settings, saveSettings, LANGS } from '../core/settings';
 import { FONT_TITLE, FONT_BODY, COLOR } from '../core/theme';
 import { applyMusicVolume, playSfx } from '../core/audio';
 import { Button } from '../ui/Button';
@@ -79,24 +79,32 @@ export class ModalScene extends Phaser.Scene {
 
     // language
     this.panel.add(this.add.text(LX, rows[0], t('settings.language'), labelStyle).setOrigin(0, 0.5));
-    const langs: { id: Lang; name: string }[] = [{ id: 'en', name: 'English' }, { id: 'de', name: 'Deutsch' }];
-    const radios: Phaser.GameObjects.Image[] = [];
-    langs.forEach((l, i) => {
-      const x = CX - 190 + i * 230;
-      const r = this.add.image(x, rows[0], settings.lang === l.id ? 'ui_radio_selected' : 'ui_radio_empty');
-      r.setScale(48 / r.width);
-      const tx = this.add.text(x + 34, rows[0], l.name, { ...labelStyle, fontFamily: FONT_BODY, fontStyle: '400' }).setOrigin(0, 0.5);
-      const hit = this.add.zone(x + 60, rows[0], 200, 60).setInteractive({ useHandCursor: true });
-      hit.on('pointerup', () => {
-        if (settings.lang === l.id) return;
-        playSfx(this, 'ui_click');
-        setLang(l.id);
+    // five languages (v0.24): arrows left/right, the name in the middle (a click on it = next language)
+    const cur = Math.max(0, LANGS.findIndex((l) => l.id === settings.lang));
+    const nameX = CX + 5;
+    const name = this.add.text(nameX, rows[0], LANGS[cur].name, { ...labelStyle, fontFamily: FONT_BODY, fontStyle: '700' }).setOrigin(0.5);
+    const left = this.add.image(CX - 200, rows[0], 'ui_arrow_left').setInteractive({ useHandCursor: true });
+    left.setScale(56 / left.height);
+    const right = this.add.image(CX + 210, rows[0], 'ui_arrow_right').setInteractive({ useHandCursor: true });
+    right.setScale(56 / right.height);
+    const hit = this.add.zone(nameX, rows[0], 300, 60).setInteractive({ useHandCursor: true });
+    let busy = false;
+    const go = (d: number) => {
+      if (busy) return;
+      busy = true;
+      playSfx(this, 'ui_click');
+      const next = LANGS[(cur + d + LANGS.length) % LANGS.length];
+      name.setText('…');
+      // the window is rebuilt when the letters of the new language are loaded
+      setLang(next.id).then(() => {
         this.game.events.emit('lang-changed');
         this.scene.restart({ kind: this.kind, caller: this.caller, look: this.startLook });
       });
-      radios.push(r);
-      this.panel.add([r, tx, hit]);
-    });
+    };
+    left.on('pointerup', () => go(-1));
+    right.on('pointerup', () => go(1));
+    hit.on('pointerup', () => go(1));
+    this.panel.add([name, left, right, hit]);
 
     // text size (for big screens far away)
     this.panel.add(this.add.text(LX, rows[3], t('settings.textSize'), labelStyle).setOrigin(0, 0.5));

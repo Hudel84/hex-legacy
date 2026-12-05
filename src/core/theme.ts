@@ -1,5 +1,6 @@
-export const FONT_TITLE = 'Cinzel, Georgia, serif';
-export const FONT_BODY = 'Alegreya, Georgia, serif';
+// Letters a font lacks come from the next one (v0.24): Cyrillic from Alegreya SC / Alegreya, Chinese from Noto Serif SC.
+export const FONT_TITLE = 'Cinzel, "Alegreya SC", "Noto Serif SC", Georgia, serif';
+export const FONT_BODY = 'Alegreya, "Noto Serif SC", Georgia, serif';
 
 export const COLOR = {
   gold: '#f3d48a',
@@ -11,4 +12,4 @@ export const COLOR = {
 
 export const GAME_W = 1920;
 export const GAME_H = 1080;
-export const VERSION = '0.23.0';
+export const VERSION = '0.24.0';

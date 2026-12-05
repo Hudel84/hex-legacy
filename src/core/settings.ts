@@ -1,6 +1,16 @@
 // Persistent player settings (per browser). Storage can be unavailable
 // (private mode, sandboxed iframes), so every access is guarded.
-export type Lang = 'en' | 'de';
+export type Lang = 'en' | 'de' | 'ru' | 'pl' | 'zh';
+/** All languages in the order of the settings window (v0.24). */
+export const LANGS: { id: Lang; name: string }[] = [
+  { id: 'en', name: 'English' }, { id: 'de', name: 'Deutsch' }, { id: 'ru', name: 'Русский' }, { id: 'pl', name: 'Polski' }, { id: 'zh', name: '简体中文' },
+];
+
+/** Language of the browser if the game has it, otherwise English. */
+function browserLang(): Lang {
+  const n = (navigator.language ?? 'en').toLowerCase().slice(0, 2);
+  return (LANGS.find((l) => l.id === n)?.id) ?? 'en';
+}
 
 export interface Settings {
   lang: Lang;
@@ -13,7 +23,7 @@ export interface Settings {
 const KEY = 'hexlegacy.settings.v1';
 
 const defaults: Settings = {
-  lang: navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en',
+  lang: browserLang(),
   musicVolume: 0.6,
   sfxVolume: 0.8,
   // phones (short side under 600 px): very large text, the 1920×1080 screen is shrunk to about a third (v0.21)
@@ -30,7 +40,11 @@ function isPhone(): boolean {
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...defaults, ...JSON.parse(raw) };
+    if (raw) {
+      const s = { ...defaults, ...JSON.parse(raw) } as Settings;
+      if (!LANGS.some((l) => l.id === s.lang)) s.lang = defaults.lang;
+      return s;
+    }
   } catch { /* ignore */ }
   return { ...defaults };
 }

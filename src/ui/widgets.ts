@@ -107,19 +107,23 @@ export function card(scene: Phaser.Scene, x: number, y: number, o: CardOpts): Ph
     const tt = texts.last as Phaser.GameObjects.Text;
     if (tt.width > w * 0.84) tt.setScale(w * 0.84 / tt.width);
     let yy = ty + tt.displayHeight + 6;
+    // widest line: texts stay inside the dark inner area of the card (about 77 % of its width, v0.24)
+    let wide = 0;
     if (o.subtitle) {
-      const sub = scene.add.text(0, yy, o.subtitle, { ...textStyle(Math.round(w / 17 * f), o.subtitleColor ?? '#d9c7a0', !!o.subtitleColor), align: 'center', wordWrap: { width: w * 0.8 } }).setOrigin(0.5, 0);
+      const sub = scene.add.text(0, yy, o.subtitle, { ...textStyle(Math.round(w / 17 * f), o.subtitleColor ?? '#d9c7a0', !!o.subtitleColor), align: 'center', wordWrap: { width: w * 0.68 } }).setOrigin(0.5, 0);
       texts.add(sub);
       yy += sub.height + 8;
+      wide = Math.max(wide, sub.width);
     }
     if (o.lines?.length) {
       const ln = scene.add.text(0, yy, o.lines.join('\n'), {
-        ...textStyle(Math.round((o.lineSize ?? w / 17) * f)), align: 'center', lineSpacing: 3, wordWrap: { width: w * 0.8 },
+        ...textStyle(Math.round((o.lineSize ?? w / 17) * f)), align: 'center', lineSpacing: 3, wordWrap: { width: w * 0.68 },
       }).setOrigin(0.5, 0);
       texts.add(ln);
       yy += ln.height;
+      wide = Math.max(wide, ln.width);
     }
-    if (yy <= h / 2 - 22 - (o.reserveBottom ?? 0)) break;
+    if (yy <= h / 2 - 42 - (o.reserveBottom ?? 0) && wide <= w * 0.72) break;
   }
   if (o.tag) {
     const tt = scene.add.text(0, -h / 2 + 2, o.tag.toUpperCase(), { ...textStyle(Math.round(w / 19), '#ffffff', true), stroke: '#000', strokeThickness: 4 }).setOrigin(0.5);

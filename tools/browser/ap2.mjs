@@ -12,6 +12,8 @@ page.on('error', (e) => { errors.push('CRASH ' + e.message); });
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 const audioReq = new Set(); const bad = [];
 page.on('response', (r) => { const u = r.url(); if (r.status() >= 400) bad.push(r.status() + ' ' + u); if (u.includes('/audio/')) audioReq.add(u.split('/assets/')[1]); });
+// v0.24: LANG=ru|pl|zh|de plays in that language (texts, fonts, hero voices)
+if (process.env.LANG_GAME) await page.evaluateOnNewDocument((l) => localStorage.setItem('hexlegacy.settings.v1', JSON.stringify({ lang: l })), process.env.LANG_GAME);
 await page.goto(url, { waitUntil: 'load' });
 await new Promise((r) => setTimeout(r, 3000));
 await page.evaluate(() => { localStorage.clear(); game.scene.getScene('Title').scene.start('HeroSelect'); });
