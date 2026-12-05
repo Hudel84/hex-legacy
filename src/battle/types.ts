@@ -82,7 +82,7 @@ export type BattleEvent =
   | { type: 'ability'; uid: number; ability: string; target?: number }
   | { type: 'status'; uid: number; status: StatusId; on: boolean }
   | { type: 'dot'; uid: number; damage: number; kills: number; left: number; source?: 'thorns' | 'burn' | 'trap' | 'skill' | 'decay' | 'hellfire' }
-  | { type: 'cast'; side: Side; spell: string; target?: number; mana: number; echo?: boolean }
+  | { type: 'cast'; side: Side; spell: string; target?: number; at?: Hex; mana: number; echo?: boolean }
   | { type: 'spellHit'; uid: number; spell: string; damage: number; kills: number; left: number; absorbed?: number }
   | { type: 'resist'; uid: number; status: StatusId }
   | { type: 'useItem'; side: Side; item: string; index: number; target?: number }

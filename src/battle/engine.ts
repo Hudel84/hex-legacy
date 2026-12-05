@@ -1303,11 +1303,17 @@ export class Battle {
   areaOf(side: Side, t: Stack): Stack[] {
     return [t, ...this.alive.filter((o) => o.side !== side && o !== t && this.targetable(o) && this.sdist(o, t) === 1)];
   }
+  /** Area spells aimed at a hex (v0.25.0, Ben): every enemy on that hex or next to it (wide units: any of their hexes). */
+  areaAt(side: Side, at: Hex): Stack[] {
+    return this.alive.filter((o) => o.side !== side && this.targetable(o) && this.cells(o).some((c) => distance(c, at) <= 1));
+  }
 
-  isLegalCast(side: Side, id: string, target?: number): boolean {
+  /** `at`: an area spell aimed at a hex instead of a stack (it must hit at least one enemy). */
+  isLegalCast(side: Side, id: string, target?: number, at?: Hex): boolean {
     if (!this.canCast(side)) return false;
     const targets = this.spellTargets(side, id);
     if (!targets.length) return false;
+    if (at) return SPELLS[id]?.target === 'area' && inBounds(at) && this.areaAt(side, at).length > 0;
     return this.castsWithoutTarget(side, id) || (target !== undefined && targets.includes(target));
   }
 
@@ -1336,15 +1342,15 @@ export class Battle {
   }
 
   /** Cast a hero spell. Does not end the active stack's turn. */
-  cast(side: Side, id: string, target?: number): BattleEvent[] {
-    if (!this.isLegalCast(side, id, target)) throw new Error(`illegal spell ${id} -> ${target}`);
+  cast(side: Side, id: string, target?: number, at?: Hex): BattleEvent[] {
+    if (!this.isLegalCast(side, id, target, at)) throw new Error(`illegal spell ${id} -> ${target ?? JSON.stringify(at)}`);
     const cost = this.spellCost(side, id);
     if (cost === 0 && this.mods[side][`${SPELLS[id].school}Free`] > 0) this.freeUsed[side].add(SPELLS[id].school);
     this.mana[side] -= cost;
     this.castsDone[side]++;
     this.castThisRound[side] = this.castsDone[side] >= 1 + this.mods[side].extraCast;
-    const ev: BattleEvent[] = [{ type: 'cast', side, spell: id, target, mana: this.mana[side] }];
-    ev.push(...this.spellEffect(side, id, target, this.spellLevel(side, id)));
+    const ev: BattleEvent[] = [{ type: 'cast', side, spell: id, target, at, mana: this.mana[side] }];
+    ev.push(...this.spellEffect(side, id, target, this.spellLevel(side, id), false, at));
     if (this.echoFor(side, id)) {
       // echo: once more on a random valid target, another one than the first if possible
       const pool = this.spellTargets(side, id, true).filter((u) => this.stack(u).count > 0);   // already paid: no mana check
@@ -1362,10 +1368,13 @@ export class Battle {
   }
 
   /** The effect of a spell at a given level (used by casting and by scrolls). */
-  private spellEffect(side: Side, id: string, target: number | undefined, lvl: number, single = false): BattleEvent[] {
+  private spellEffect(side: Side, id: string, target: number | undefined, lvl: number, single = false, at?: Hex): BattleEvent[] {
     const n = spellNumbers(id, this.spellPower(side), lvl);
     const ev: BattleEvent[] = [];
     const t = target !== undefined ? this.stack(target) : undefined;
+    // area spells: aimed at a hex (everything on it and next to it), at a stack (it and every enemy next to it),
+    // or as an echo only at that one stack
+    const area = (): Stack[] => (at ? this.areaAt(side, at) : single ? [t!] : this.areaOf(side, t!));
     // statuses that matter during the target's own turns get one extra tick (they count down at turn start)
     const buff = (s: Stack, st: StatusId, turns: number, value: number) => this.addStatus(s, st, turns + 1, value, ev, true);
     switch (id) {
@@ -1397,10 +1406,10 @@ export class Battle {
         break;
       }
       case 'deathCloud': case 'fireball': case 'radiantBurst': case 'boulderThrow':
-        for (const v of single ? [t!] : this.areaOf(side, t!)) if (v.count > 0) this.spellHit(side, v, id, n.n, ev);
+        for (const v of area()) if (v.count > 0) this.spellHit(side, v, id, n.n, ev);
         break;
       case 'meteor':
-        for (const v of single ? [t!] : this.areaOf(side, t!)) {
+        for (const v of area()) {
           if (v.count > 0) this.spellHit(side, v, id, n.n, ev);
           if (v.count > 0 && !this.immune(v, 'burn')) this.addStatus(v, 'burn', n.t, n.b, ev, true);
         }
@@ -1429,7 +1438,7 @@ export class Battle {
         break;
       }
       case 'poisonSpores':
-        for (const v of single ? [t!] : this.areaOf(side, t!)) this.addStatus(v, 'poison', n.t, n.n, ev, true);
+        for (const v of area()) this.addStatus(v, 'poison', n.t, n.n, ev, true);
         break;
       case 'inferno': this.addStatus(t!, 'burn', n.t, n.n, ev, true); break;
       case 'blessing': buff(t!, 'bless', n.t, n.n); break;

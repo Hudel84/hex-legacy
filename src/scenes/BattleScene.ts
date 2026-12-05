@@ -4,7 +4,7 @@ import { openHero } from './HeroScene';
 import { rankFor, fmtMult } from '../run/rating';
 import Phaser from 'phaser';
 import { Battle, type Action, type BattleSetup } from '../battle/engine';
-import { type Hex, key, eq, allHexes } from '../battle/hex';
+import { type Hex, key, eq, allHexes, neighbors } from '../battle/hex';
 import type { BattleEvent, Stack, Side, UnitDef } from '../battle/types';
 import { UNITS } from '../data/units';
 import { t } from '../core/i18n';
@@ -1088,7 +1088,17 @@ export class BattleScene extends Phaser.Scene {
     for (const uid of this.battle.spellTargets('player', id)) {
       this.polyStack(this.hiG, this.battle.stack(uid), 0x4aa8ff, 0.35, 0xa8d8ff, 0.95);
     }
-    this.infoText.setText(t('battle.chooseSpellTarget', { spell: spellName(id) }));
+    this.infoText.setText(t(sp.target === 'area' ? 'battle.chooseAreaTarget' : 'battle.chooseSpellTarget', { spell: spellName(id) }));
+  }
+
+  /** Hex an area spell would be aimed at under the pointer (v0.25.0): only where no enemy stack is the target itself. */
+  private areaHexAt(id: string, x: number, y: number): Hex | null {
+    if (SPELLS[id].target !== 'area') return null;
+    const h = pixelToHex(x, y);
+    if (!h) return null;
+    const st = this.battle.stackAt(h);
+    if (st && this.battle.spellTargets('player', id).includes(st.uid)) return null;
+    return this.battle.isLegalCast('player', id, undefined, h) ? h : null;
   }
 
   private cancelSpell(): void {
@@ -1103,22 +1113,42 @@ export class BattleScene extends Phaser.Scene {
     const id = this.spellTargeting!;
     const h = pixelToHex(x, y);
     const st = h ? this.battle.stackAt(h) : undefined;
+    // area spell on a hex (v0.25.0): the 7 hexes around it, every enemy in them, total damage
+    const at = this.areaHexAt(id, x, y);
+    if (at) {
+      this.input.setDefaultCursor('pointer');
+      for (const c of [at, ...neighbors(at)]) {
+        this.hoverG.fillStyle(0xff9a3c, c === at ? 0.32 : 0.18).fillPoints(hexPoly(c, 4), true, true);
+        this.hoverG.lineStyle(3, 0xffd27a, 0.95).strokePoints(hexPoly(c, 4), true, true);
+      }
+      const victims = this.battle.areaAt('player', at);
+      for (const v of victims) this.polyStack(this.hoverG, v, 0, 0, 0xffffff, 1, 4);
+      let dmg = 0, kills = 0;
+      for (const v of victims) { const pv = this.battle.previewSpell('player', id, v.uid); if (pv) { dmg += pv.damage; kills += pv.kills; } }
+      const extra = dmg > 0 ? t('battle.spellPreview', { dmg, kills }) : spellDesc(id, this.battle.spellPower('player'), this.battle.spellLevel('player', id));
+      this.infoText.setText(`${spellName(id)} → ${t('battle.areaTargets', { n: victims.length })}\n${extra}`);
+      return;
+    }
     if (!st || !this.battle.spellTargets('player', id).includes(st.uid)) {
       this.input.setDefaultCursor('default');
-      this.infoText.setText(t('battle.chooseSpellTarget', { spell: spellName(id) }));
+      this.infoText.setText(t(SPELLS[id].target === 'area' ? 'battle.chooseAreaTarget' : 'battle.chooseSpellTarget', { spell: spellName(id) }));
       return;
     }
     this.input.setDefaultCursor('pointer');
-    const area = SPELLS[id].target === 'area' ? this.battle.areaOf('player', st) : [st];
+    const isArea = SPELLS[id].target === 'area';
+    const area = isArea ? this.battle.areaOf('player', st) : [st];
     for (const v of area) this.polyStack(this.hoverG, v, 0, 0, 0xffffff, 1, 4);
-    const pv = this.battle.previewSpell('player', id, st.uid);
+    let pv = this.battle.previewSpell('player', id, st.uid);
+    if (pv && isArea) {   // total over every stack hit (v0.25.0)
+      pv = area.reduce((a, v) => { const p = this.battle.previewSpell('player', id, v.uid); return p ? { damage: a.damage + p.damage, kills: a.kills + p.kills } : a; }, { damage: 0, kills: 0 });
+    }
     const extra = pv ? t('battle.spellPreview', { dmg: pv.damage, kills: pv.kills }) : spellDesc(id, this.battle.spellPower('player'), this.battle.spellLevel('player', id));
     this.infoText.setText(`${spellName(id)} → ${unitName(st.def)}\n${extra}`);
   }
 
-  private async castSpell(id: string, target?: number): Promise<void> {
+  private async castSpell(id: string, target?: number, at?: Hex): Promise<void> {
     const b = this.battle;
-    if (!this.inputOpen || !b.isLegalCast('player', id, target)) return;
+    if (!this.inputOpen || !b.isLegalCast('player', id, target, at)) return;
     this.inputOpen = false;
     this.spellTargeting = null;
     this.targeting = false;
@@ -1128,7 +1158,7 @@ export class BattleScene extends Phaser.Scene {
     this.hiG.clear(); this.hoverG.clear();
     this.infoText.setText('');
     this.updateSpellButton();
-    await this.play(b.cast('player', id, target));
+    await this.play(b.cast('player', id, target, at));
     this.updateInitBar();
     if (b.winner) { const r = this.resolveInput; this.resolveInput = null; r?.(); return; }
     // the same stack keeps its turn
@@ -1176,8 +1206,9 @@ export class BattleScene extends Phaser.Scene {
     // projectile towards the target (damage and enemy spells)
     const tv = e.target !== undefined ? this.views.get(e.target) : undefined;
     const proj = sp.element ? ELEMENT_FX[sp.element].proj : (sp.target !== 'ally' ? 'vfx_proj_rune_bolt' : undefined);
-    if (tv && proj && this.textures.exists(proj)) {
-      const tx = tv.box.x, ty = tv.box.y - 70;
+    const aim = tv ? { x: tv.box.x, y: tv.box.y - 70 } : e.at ? { x: hexCenter(e.at).x, y: hexCenter(e.at).y - 30 } : null;
+    if (aim && proj && this.textures.exists(proj)) {
+      const tx = aim.x, ty = aim.y;
       const pr = this.add.image(p.x, p.y - 60, proj).setDepth(3300);
       pr.setScale(130 / pr.width).setRotation(Math.atan2(ty - (p.y - 60), tx - p.x));
       await this.tween({ targets: pr, x: tx, y: ty, duration: 160 + Math.hypot(tx - p.x, ty - p.y) * 0.3 });
@@ -1433,9 +1464,13 @@ export class BattleScene extends Phaser.Scene {
     if (this.spellTargeting) {
       const h = pixelToHex(x, y);
       const st = h ? this.battle.stackAt(h) : undefined;
+      const at = this.areaHexAt(this.spellTargeting, x, y);
       if (st && this.battle.spellTargets('player', this.spellTargeting).includes(st.uid)) {
         if (this.needsSecondTap(touch, `spell${this.spellTargeting}>${st.uid}`, x, y)) return;
         void this.castSpell(this.spellTargeting, st.uid);
+      } else if (at) {   // area spell aimed at a hex (v0.25.0)
+        if (this.needsSecondTap(touch, `spell${this.spellTargeting}@${at.col},${at.row}`, x, y)) return;
+        void this.castSpell(this.spellTargeting, undefined, at);
       } else { this.touchPending = ''; this.hideTapHint(); }
       return;
     }

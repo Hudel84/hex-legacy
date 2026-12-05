@@ -13,14 +13,14 @@ import { buildEnemy, battleConfig, globalFloor } from '../run/encounters';
 import { ArmyPanel } from '../ui/ArmyPanel';
 import { bonus } from '../meta/meta';
 import { ASC, ascOf } from '../run/ascension';
-import { addLoot, lootFor, owner, grantPerk, learnSpell, spellReward, perkFactor } from '../run/state';
+import { addLoot, lootFor, owner, grantPerk, learnSpell, spellReward, perkFactor, upgradable, upgradeSpell, learnable, spellMax } from '../run/state';
 import { rollItem, rollConsumable, sellPrice, ITEM_PRICE, ITEMS, CONSUMABLES, RARITY_COLOR, BAG_SIZE, STAT_KEYS, itemIconKey, itemIconPath, itemStats, setCounts, type ItemInst } from '../run/items';
 import { rollShop, refreshPrice, type ShopStock } from '../run/shop';
 import { stashItem, slotsFor, bagFull, beltFull, addConsumable, sellItem, addToBag, heroFaction } from '../run/state';
 import { holdInfo } from '../core/touch';
 import { itemCompare, tipBox } from '../ui/itemCompare';
 import { itemName, itemInfo, itemInfoBlock, itemIcon, consumableIcon, consumableName, consumableDesc, rarityName, loadItemAssets } from '../ui/itemUi';
-import { loadSpellIcons, spellName } from '../ui/spellUi';
+import { loadSpellIcons, spellName, spellDesc } from '../ui/spellUi';
 import { openUpgradeChoice, levelLabel, roleName, upgradeName } from '../ui/upgradeUi';
 import { roleOf } from '../run/upgrades';
 import { levelUpUnit } from '../run/state';
@@ -509,25 +509,52 @@ export class NodeScene extends Phaser.Scene {
 
   // ---------- shrine ----------
 
+  /** Shrine (v0.25.0, Ben 05.12.): only spell upgrades. The first one is free, two more cost gold (rising, act-scaled).
+   *  Without an upgradable spell the free gift is a new spell. Progress is kept in pendingNode, so a reload cannot repeat it. */
   private shrine(): void {
     const r = run();
-    this.show(t('node.shrine'), t('shrine.text'), [
-      {
-        label: t('shrine.offer'), hint: t('shrine.offerHint'), price: 40, enabled: r.gold >= 40,
-        action: () => { r.gold -= 40; r.atk += 1; r.def += 1; playSfx(this, 'ui_talent_pick'); this.result(t('node.shrine'), t('shrine.blessed')); },
-      },
-      {
-        label: t('shrine.oath'), hint: t('shrine.oathHint'), enabled: r.leadership > 60,
-        action: () => {
-          r.leadership -= 15;
-          const excess = r.army.reduce((a, s) => a + s.alloc, 0) - r.leadership;
-          if (excess > 0) rebalance();
-          r.atk += 3; playSfx(this, 'ui_talent_pick');
-          this.result(t('node.shrine'), t('shrine.sworn'));
-        },
-      },
-      this.leaveOpt(),
-    ]);
+    const pn = r.pendingNode;
+    const used = pn?.shrine ?? 0;
+    const SHRINE_USES = 3;
+    const price = (n: number): number => n === 0 ? 0
+      : Math.max(5, Math.round([0, 60, 110][n] * (1 + 0.25 * (r.act - 1)) * priceMult() / 5) * 5);
+    const done = (text: string): void => {
+      if (pn) pn.shrine = used + 1;
+      playSfx(this, 'ui_talent_pick');
+      if (used + 1 >= SHRINE_USES) { this.result(t('node.shrine'), `${text}\n\n${t('shrine.spent')}`); return; }
+      save();
+      this.shrine();
+      this.flash(text);
+    };
+    if (used >= SHRINE_USES) { this.result(t('node.shrine'), t('shrine.spent')); return; }
+    const power = heroTotals(r).power;
+    const cost = price(used);
+    const ups = upgradable(r);
+    const opts: Opt[] = ups.map((s) => ({
+      label: `${spellName(s.id)}  ·  ${t('shrine.level', { a: s.level, b: s.level + 1, max: spellMax(s.id, r) })}`,
+      hint: spellDesc(s.id, power, s.level + 1),
+      price: cost, enabled: r.gold >= cost,
+      action: () => { r.gold -= cost; upgradeSpell(s.id, r); done(t('shrine.upgraded', { spell: spellName(s.id), n: s.level })); },
+    }));
+    // nothing to improve: the free gift is a new spell (a paid gift only if one could be improved afterwards)
+    const learn = learnable(false, r).filter((id) => !r.spells?.some((s) => s.id === id));
+    if (!ups.length && learn.length && used === 0) {
+      const id = rng().pick(learn);   // not committed: the same spell after a reload
+      opts.push({
+        label: t('shrine.learn', { spell: spellName(id) }), hint: spellDesc(id, power, 1), price: 0,
+        action: () => { learnSpell(id, r); done(t('shrine.learned', { spell: spellName(id) })); },
+      });
+    }
+    const text = used === 0 ? t('shrine.text') : t('shrine.more', { n: SHRINE_USES - used });
+    if (!opts.length) { this.show(t('node.shrine'), `${text}\n\n${t('shrine.nothing')}`, [this.leaveOpt()]); return; }
+    opts.push(this.leaveOpt());
+    this.show(t('node.shrine'), text, opts);
+  }
+
+  /** Short floating confirmation above the box. */
+  private flash(text: string): void {
+    const tx = this.add.text(1320, 60, text, { ...textStyle(26, '#ffe9a8'), align: 'center' }).setOrigin(0.5).setDepth(50);
+    this.tweens.add({ targets: tx, alpha: 0, y: 40, delay: 1600, duration: 500, onComplete: () => tx.destroy() });
   }
 
   // ---------- events ----------

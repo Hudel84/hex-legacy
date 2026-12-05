@@ -50,7 +50,7 @@ export interface RunState {
   seenEvents?: string[];
   /** A choice node (event, rest, shrine) that was entered but not finished: reopened after a reload. */
   /** unfinished node (event/rest/shrine; v0.22.3 also 'battle' with its enemy army and 'final'): reopened on continue */
-  pendingNode?: { node: number; kind: string; eventId?: string; enemy?: EnemyArmy; rewardMul?: number };
+  pendingNode?: { node: number; kind: string; eventId?: string; enemy?: EnemyArmy; rewardMul?: number; shrine?: number };
   loot: Partial<Record<Res, number>>;
   talents?: string[];
   artifacts?: string[];
