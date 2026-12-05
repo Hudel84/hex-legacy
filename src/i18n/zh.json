@@ -2139,5 +2139,7 @@
   "battle.chooseAreaTarget": "{spell}：选择敌人或格子——命中周围 1 格内的所有目标（右键取消）",
   "battle.chooseAreaTarget.touch": "{spell}：选择敌人或格子——命中周围 1 格内的所有目标（长按取消）",
   "battle.areaTargets": "范围内目标：{n}",
-  "shrine.level": "等级 {a} → {b}（最高 {max}）"
+  "shrine.level": "等级 {a} → {b}（最高 {max}）",
+  "battle.chooseAbilityArea": "{ability}：选择敌人或格子——命中周围 1 格内的所有目标（右键取消）",
+  "battle.chooseAbilityArea.touch": "{ability}：选择敌人或格子——命中周围 1 格内的所有目标（长按取消）"
 }

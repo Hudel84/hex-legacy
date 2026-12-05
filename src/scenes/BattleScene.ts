@@ -3,7 +3,7 @@ import { holdInfo, onHold } from '../core/touch';
 import { openHero } from './HeroScene';
 import { rankFor, fmtMult } from '../run/rating';
 import Phaser from 'phaser';
-import { Battle, type Action, type BattleSetup } from '../battle/engine';
+import { Battle, GROUND_ABILITIES, type Action, type BattleSetup } from '../battle/engine';
 import { type Hex, key, eq, allHexes, neighbors } from '../battle/hex';
 import type { BattleEvent, Stack, Side, UnitDef } from '../battle/types';
 import { UNITS } from '../data/units';
@@ -158,6 +158,9 @@ export function testBattleConfig(): BattleConfig {
   const c = hexCenter({ col, row });
   return [c.x, c.y];
 };
+
+/** Hero battle images drawn looking to the left: mirrored on the player side so every hero faces the battlefield (v0.25.1, Ben). */
+const HERO_FACES_LEFT = new Set(['dwarf_hero_runesmith']);
 
 export class BattleScene extends Phaser.Scene {
   private cfg!: BattleConfig;
@@ -344,7 +347,7 @@ export class BattleScene extends Phaser.Scene {
     shade(this, 0, h - 200, w, 200, 0, 0.7);
 
     // heroes at the sides
-    const ph = this.add.image(125, 640, `herobattle_${this.cfg.playerHero}`).setOrigin(0.5, 1);
+    const ph = this.add.image(125, 640, `herobattle_${this.cfg.playerHero}`).setOrigin(0.5, 1).setFlipX(HERO_FACES_LEFT.has(this.cfg.playerHero));
     ph.setScale(380 / ph.height);
     // settings during the battle (v0.20.4): gear top right
     settingsButton(this, w - 60, 58, 64).setDepth(2100);
@@ -358,7 +361,7 @@ export class BattleScene extends Phaser.Scene {
       this.input.keyboard?.on('keydown-I', () => this.openHeroScreen());
     }
     if (this.cfg.enemyHero) {
-      const eh = this.add.image(w - 125, 640, `herobattle_${this.cfg.enemyHero}`).setOrigin(0.5, 1).setFlipX(true);
+      const eh = this.add.image(w - 125, 640, `herobattle_${this.cfg.enemyHero}`).setOrigin(0.5, 1).setFlipX(!HERO_FACES_LEFT.has(this.cfg.enemyHero));
       eh.setScale(380 / eh.height);
     }
     this.heroLabels = [fitWidth(this.add.text(125, 650, t(`hero.${this.cfg.playerHero}`), this.smallLabel()).setOrigin(0.5, 0), 240)];
@@ -806,7 +809,7 @@ export class BattleScene extends Phaser.Scene {
     if (!this.targeting) { this.cancelTargeting(); return; }
     this.hideAttackCursor();
     this.drawTargets(s);
-    this.infoText.setText(t('battle.chooseTarget', { ability: t(`ability.${ab.id}.name`) }));
+    this.infoText.setText(t(GROUND_ABILITIES.has(ab.id) ? 'battle.chooseAbilityArea' : 'battle.chooseTarget', { ability: t(`ability.${ab.id}.name`) }));
   }
 
   private drawTargets(s: Stack): void {
@@ -1282,6 +1285,8 @@ export class BattleScene extends Phaser.Scene {
     const occ = this.battle.stackAt(h);
     if (this.targeting) {
       if (occ && this.battle.abilityTargets(s).includes(occ.uid)) return { action: { type: 'ability', target: occ.uid }, target: occ };
+      // splash abilities on a hex (v0.25.1)
+      if (this.battle.canAbilityAt(s, h)) return { action: { type: 'ability', at: h } };
       return null;
     }
     if (occ && occ.side !== s.side) {
@@ -1330,11 +1335,24 @@ export class BattleScene extends Phaser.Scene {
     const occ = h ? this.battle.stackAt(h) : undefined;
     const a = this.actionAt(x, y);
     const s = this.battle.active;
-    if (a && s && a.action.type === 'ability' && a.target) {
-      this.polyStack(this.hoverG, a.target, 0, 0, 0xffffff, 1, 4);
-      this.input.setDefaultCursor('pointer');
+    if (a && s && a.action.type === 'ability' && (a.target || a.action.at)) {
       const ab = this.battle.ability(s)!;
-      this.infoText.setText(`${t(`ability.${ab.id}.name`)} → ${unitName(a.target.def)}`);
+      const at = a.action.at;
+      this.input.setDefaultCursor('pointer');
+      if (at) {   // splash ability aimed at a hex (v0.25.1): the 7 hexes and every enemy in them
+        for (const c of [at, ...neighbors(at)]) {
+          this.hoverG.fillStyle(0xb070ff, c === at ? 0.32 : 0.18).fillPoints(hexPoly(c, 4), true, true);
+          this.hoverG.lineStyle(3, 0xd8b0ff, 0.95).strokePoints(hexPoly(c, 4), true, true);
+        }
+        const victims = this.battle.abilityVictims(s, undefined, at);
+        for (const v of victims) this.polyStack(this.hoverG, v, 0, 0, 0xffffff, 1, 4);
+        this.infoText.setText(`${t(`ability.${ab.id}.name`)} → ${t('battle.areaTargets', { n: victims.length })}`);
+        return;
+      }
+      const area = GROUND_ABILITIES.has(ab.id) ? this.battle.abilityVictims(s, a.target) : [a.target!];
+      for (const v of area.length ? area : [a.target!]) this.polyStack(this.hoverG, v, 0, 0, 0xffffff, 1, 4);
+      this.infoText.setText(`${t(`ability.${ab.id}.name`)} → ${unitName(a.target!.def)}`
+        + (area.length > 1 ? `\n${t('battle.areaTargets', { n: area.length })}` : ''));
       return;
     }
     if (this.targeting) { this.input.setDefaultCursor('default'); return; }

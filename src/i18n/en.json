@@ -2139,5 +2139,7 @@
   "battle.chooseAreaTarget": "{spell}: choose an enemy or a hex — hits everything within 1 hex (right-click cancels)",
   "battle.chooseAreaTarget.touch": "{spell}: choose an enemy or a hex — hits everything within 1 hex (hold to cancel)",
   "battle.areaTargets": "{n} target(s) in the area",
-  "shrine.level": "Level {a} → {b} (max. {max})"
+  "shrine.level": "Level {a} → {b} (max. {max})",
+  "battle.chooseAbilityArea": "{ability}: choose an enemy or a hex — hits everything within 1 hex (right-click cancels)",
+  "battle.chooseAbilityArea.touch": "{ability}: choose an enemy or a hex — hits everything within 1 hex (hold to cancel)"
 }

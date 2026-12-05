@@ -23,7 +23,7 @@ export type Action =
   | { type: 'move'; to: Hex }
   | { type: 'melee'; target: number; from: Hex }
   | { type: 'shoot'; target: number }
-  | { type: 'ability'; target?: number }
+  | { type: 'ability'; target?: number; at?: Hex }
   | { type: 'wait' }
   | { type: 'defend' };
 
@@ -73,6 +73,9 @@ export const ABILITIES: Record<string, AbilityInfo> = {
   infernoBlast: { id: 'infernoBlast', cooldown: 4, target: 'enemy' },
   worldfire: { id: 'worldfire', cooldown: 5, target: 'self' },
 };
+
+/** Splash abilities that may also be aimed at any hex (v0.25.1, Ben 05.12.): they hit every enemy on it or next to it. */
+export const GROUND_ABILITIES = new Set(['explosiveBolt', 'axeVolley', 'infernoBlast', 'deathWave', 'sporeCloud']);
 
 /** Small deterministic RNG (mulberry32) so battles can be replayed and simulated. */
 function rng(seed: number): () => number {
@@ -1048,6 +1051,22 @@ export class Battle {
     return [];
   }
 
+  /** Who a splash ability hits: aimed at a stack = it + every enemy next to it; aimed at a hex = every enemy on it or next to it. */
+  abilityVictims(s: Stack, target?: Stack, at?: Hex): Stack[] {
+    const ab = this.ability(s);
+    const ok = (e: Stack) => this.targetable(e) && !(ab?.id === 'deathWave' && e.def.undead);
+    if (at) return this.enemiesOf(s).filter((e) => ok(e) && this.cells(e).some((c) => distance(c, at) <= 1));
+    if (!target) return [];
+    return [target, ...this.enemiesOf(s).filter((e) => e !== target && this.sdist(e, target) === 1)].filter(ok);
+  }
+  /** May the active splash ability of `s` be aimed at hex `at`? */
+  canAbilityAt(s: Stack, at: Hex): boolean {
+    const ab = this.ability(s);
+    if (!ab || !GROUND_ABILITIES.has(ab.id) || !inBounds(at) || !this.abilityTargets(s).length) return false;
+    if (ab.id === 'sporeCloud' && Math.min(...this.cells(s).map((c) => distance(c, at))) > 4) return false;
+    return this.abilityVictims(s, undefined, at).length > 0;
+  }
+
   /** Free hex next to `target` closest to `from` (used by dive and blood frenzy). */
   private landingHex(s: Stack, target: Stack, maxDist = 99): Hex | null {
     const around = new Map<string, Hex>();
@@ -1059,11 +1078,14 @@ export class Battle {
     return opts[0] ?? null;
   }
 
-  private useAbility(s: Stack, targetUid: number | undefined): BattleEvent[] {
+  private useAbility(s: Stack, targetUid: number | undefined, at?: Hex): BattleEvent[] {
     const ab = this.ability(s)!;
-    const ev: BattleEvent[] = [{ type: 'ability', uid: s.uid, ability: ab.id, target: targetUid }];
+    const ev: BattleEvent[] = [{ type: 'ability', uid: s.uid, ability: ab.id, target: targetUid, at }];
     s.cooldown = ab.cooldown >= 99 ? ab.cooldown : Math.max(1, ab.cooldown - this.sm(s).cooldown);
     const t = targetUid !== undefined ? this.stack(targetUid) : s;
+    // splash abilities: main target (or the stack on the aimed-at hex) takes more than the ones next to it
+    const victims = (): Stack[] => this.abilityVictims(s, at ? undefined : t, at);
+    const main = (v: Stack): boolean => at ? this.cells(v).some((c) => eq(c, at)) : v === t;
     switch (ab.id) {
       case 'spearWall': this.addStatus(s, 'spearwall', 1, 1, ev); break;
       case 'disembody': this.addStatus(s, 'disembodied', 1, 1, ev); break;
@@ -1105,8 +1127,7 @@ export class Battle {
         break;
       }
       case 'deathWave': {
-        const victims = [t, ...this.enemiesOf(s).filter((e) => e !== t && this.sdist(e, t) === 1)].filter((e) => this.targetable(e) && !e.def.undead);
-        for (const v of victims) ev.push(...this.strike(s, v, true, { mult: v === t ? 0.8 : 0.6, kind: 'area', noLifesteal: true }));
+        for (const v of victims()) ev.push(...this.strike(s, v, true, { mult: main(v) ? 0.8 : 0.6, kind: 'area', noLifesteal: true }));
         break;
       }
       case 'decayBreath': {
@@ -1125,7 +1146,7 @@ export class Battle {
         break;
       case 'entangle': this.addStatus(t, 'root', 2, 1, ev, true); break;
       case 'sporeCloud': {
-        for (const v of [t, ...this.enemiesOf(s).filter((e) => e !== t && this.sdist(e, t) === 1)]) {
+        for (const v of victims()) {
           this.addStatus(v, 'poison', 3, Math.max(3, Math.round(s.count * (s.def.dmg[0] + s.def.dmg[1]) / 2 * 0.35)), ev, true);
         }
         break;
@@ -1159,9 +1180,8 @@ export class Battle {
       }
       case 'explosiveBolt': case 'axeVolley': case 'infernoBlast': {
         s.shots--;
-        const victims = [t, ...this.enemiesOf(s).filter((e) => e !== t && this.targetable(e) && this.sdist(e, t) === 1)];
-        for (const v of victims) {
-          ev.push(...this.strike(s, v, true, { kind: 'area', mult: v === t ? 0.9 : 0.6, noCrit: true }));
+        for (const v of victims()) {
+          ev.push(...this.strike(s, v, true, { kind: 'area', mult: main(v) ? 0.9 : 0.6, noCrit: true }));
           if (ab.id === 'infernoBlast' && v.count > 0) this.addStatus(v, 'burn', 2, Math.max(3, Math.round(s.count * s.def.dmg[0] * 0.2)), ev);
         }
         break;
@@ -1675,6 +1695,7 @@ export class Battle {
         const targets = this.abilityTargets(s);
         if (!targets.length) return false;
         const ab = this.ability(s)!;
+        if (a.at) return this.canAbilityAt(s, a.at);
         return ab.target === 'self' ? true : a.target !== undefined && targets.includes(a.target);
       }
       case 'wait': return !s.waited;
@@ -1712,7 +1733,7 @@ export class Battle {
         ev.push(...this.meleeExchange(s, t));
         break;
       }
-      case 'ability': ev.push(...this.useAbility(s, a.target)); break;
+      case 'ability': ev.push(...this.useAbility(s, a.target, a.at)); break;
       case 'wait': {
         s.waited = true;
         this.waitQueue.push(s.uid);

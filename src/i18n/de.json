@@ -2139,5 +2139,7 @@
   "battle.chooseAreaTarget": "{spell}: Gegner oder Feld wählen – trifft alles im Umkreis von 1 Feld (Rechtsklick bricht ab)",
   "battle.chooseAreaTarget.touch": "{spell}: Gegner oder Feld wählen – trifft alles im Umkreis von 1 Feld (gedrückt halten bricht ab)",
   "battle.areaTargets": "{n} Ziel(e) im Wirkungsbereich",
-  "shrine.level": "Stufe {a} → {b} (max. {max})"
+  "shrine.level": "Stufe {a} → {b} (max. {max})",
+  "battle.chooseAbilityArea": "{ability}: Gegner oder Feld wählen – trifft alles im Umkreis von 1 Feld (Rechtsklick bricht ab)",
+  "battle.chooseAbilityArea.touch": "{ability}: Gegner oder Feld wählen – trifft alles im Umkreis von 1 Feld (gedrückt halten bricht ab)"
 }

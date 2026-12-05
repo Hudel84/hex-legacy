@@ -2139,5 +2139,7 @@
   "battle.chooseAreaTarget": "{spell}: wybierz wroga lub pole — trafia wszystko w promieniu 1 pola (PPM anuluje)",
   "battle.chooseAreaTarget.touch": "{spell}: wybierz wroga lub pole — trafia wszystko w promieniu 1 pola (przytrzymaj, by anulować)",
   "battle.areaTargets": "Celów w obszarze: {n}",
-  "shrine.level": "Poziom {a} → {b} (maks. {max})"
+  "shrine.level": "Poziom {a} → {b} (maks. {max})",
+  "battle.chooseAbilityArea": "{ability}: wybierz wroga lub pole — trafia wszystko w promieniu 1 pola (PPM anuluje)",
+  "battle.chooseAbilityArea.touch": "{ability}: wybierz wroga lub pole — trafia wszystko w promieniu 1 pola (przytrzymaj, by anulować)"
 }
