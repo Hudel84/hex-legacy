@@ -7,7 +7,7 @@ import { innateMods } from './passives';
 import { NO_MODS, combine, BASE_CRIT, BASE_CRIT_DMG, BASE_MORALE, type SideMods } from './mods';
 import { SPELLS, spellNumbers, maxMana, noTarget, type SpellSlot } from './spells';
 import { CONSUMABLES, SCROLL_LEVEL } from '../run/items';
-import { UNITS } from '../data/units';
+import { UNITS, summonDef } from '../data/units';
 
 export interface ArmySetup { hero: HeroStats; army: { def: UnitDef; count: number }[]; mods?: SideMods; }
 export interface BattleSetup {
@@ -40,7 +40,7 @@ export const ABILITIES: Record<string, AbilityInfo> = {
   holyStrike: { id: 'holyStrike', cooldown: 4, target: 'self' },
   boneSwarm: { id: 'boneSwarm', cooldown: 99, target: 'self' },
   rotStench: { id: 'rotStench', cooldown: 3, target: 'self' },
-  disembody: { id: 'disembody', cooldown: 4, target: 'self' },
+  haunt: { id: 'haunt', cooldown: 3, target: 'self' },
   bloodFrenzy: { id: 'bloodFrenzy', cooldown: 3, target: 'enemy' },
   deathWave: { id: 'deathWave', cooldown: 4, target: 'enemy' },
   decayBreath: { id: 'decayBreath', cooldown: 3, target: 'enemy' },
@@ -92,8 +92,17 @@ function rng(seed: number): () => number {
 /** Hero traps: damage = base + atk × hero attack + power × spell power (× (1 + trap damage bonus)). */
 export const TRAP_DMG = { base: 8, atk: 2.2, power: 2.2 };
 
+/** Act bosses and the Void God (id boss_…). */
+export const isBoss = (d: UnitDef): boolean => d.id.startsWith('boss_');
+/** Bosses are immune to control effects (Ben 07.12.): stun, fear, roots and confusion. Slow and weakening still work.
+ *  They are not stopped by traps either (they take the damage and walk on). */
+export const BOSS_IMMUNE = new Set<StatusId>(['stun', 'fear', 'root', 'confused', 'taunt']);
+
 /** Harmful statuses that holy heal can remove. */
-const NEGATIVE = new Set<StatusId>(['poison', 'atkDown', 'defDown', 'slow', 'fear', 'root', 'burn', 'confused']);
+const NEGATIVE = new Set<StatusId>(['poison', 'atkDown', 'defDown', 'slow', 'fear', 'root', 'burn', 'confused', 'taunt']);
+
+/** Taunting tank abilities (v0.26, Ben 07.12.: tank abilities reworked): radius around the tank and turns of the taunt. */
+export const TAUNT = { spearWall: 2, rotStench: 2, haunt: 3, ironStance: 3, turns: 3 };
 
 const START_ROWS: Record<number, number[]> = { 1: [3], 2: [2, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5] };
 /** The four corner hexes are rocks in every battle (v0.20.5, tester feedback): otherwise a shooter in a corner
@@ -231,6 +240,7 @@ export class Battle {
    */
   immune(s: Stack, id: StatusId): boolean {
     const f = s.def.faction;
+    if (BOSS_IMMUNE.has(id) && isBoss(s.def)) return true;
     switch (id) {
       case 'poison': return !!s.def.undead || this.has(s, 'construct');
       case 'fear': return !!s.def.undead || !!s.def.sizeScale || this.has(s, 'construct');
@@ -257,6 +267,26 @@ export class Battle {
 
   /** Disembodied ghosts cannot be attacked. */
   targetable(s: Stack): boolean { return s.count > 0 && !this.hasStatus(s, 'disembodied'); }
+
+  /** The stack that taunted `s` (still alive and attackable), if any. */
+  tauntedBy(s: Stack): Stack | undefined {
+    const st = s.statuses.find((x) => x.id === 'taunt');
+    if (!st) return undefined;
+    const t = this.stacks.find((o) => o.uid === st.value);
+    return t && t.side !== s.side && this.targetable(t) ? t : undefined;
+  }
+  /** Taunt: a taunted stack may only attack its taunter, as long as it can reach or shoot it this turn. */
+  mayAttack(s: Stack, e: Stack, reach?: Map<string, Hex[]>): boolean {
+    const t = this.tauntedBy(s);
+    if (!t || t === e) return true;
+    return !(this.canShoot(s) || this.meleeFrom(s, t, reach ?? this.reachable(s)).length > 0);
+  }
+  /** Taunt every enemy within `radius` hexes of `s`; returns how many were taunted. */
+  private tauntAround(s: Stack, radius: number, ev: BattleEvent[]): number {
+    let n = 0;
+    for (const e of this.enemiesOf(s)) if (this.sdist(s, e) <= radius && this.addStatus(e, 'taunt', TAUNT.turns, s.uid, ev, true)) n++;
+    return n;
+  }
 
   /** Upcoming turn order: rest of this round, then the next round. */
   turnOrder(max = 12): { uid: number; nextRound: boolean }[] {
@@ -307,6 +337,16 @@ export class Battle {
 
   /** Walk along a path; a hidden trap on the way stops the stack there and springs. Returns true if a trap sprang. */
   private walk(s: Stack, path: Hex[], ev: BattleEvent[]): boolean {
+    if (isBoss(s.def)) {
+      // bosses walk through traps: each one on the way still springs (damage), but nothing stops them
+      ev.push({ type: 'move', uid: s.uid, path });
+      for (const h of path) {
+        if (s.count <= 0) break;
+        if (this.cells(s, h).some((c) => this.hostileTrap(s, c))) { s.pos = h; this.springTraps(s, ev); }
+      }
+      s.pos = path[path.length - 1];
+      return false;
+    }
     let stop = path.length - 1;
     for (let i = 0; i < path.length; i++) if (this.cells(s, path[i]).some((c) => this.hostileTrap(s, c))) { stop = i; break; }
     const p = path.slice(0, stop + 1);
@@ -441,7 +481,8 @@ export class Battle {
   private addStatus(s: Stack, id: StatusId, turns: number, value: number, ev: BattleEvent[], announce = false): boolean {
     if (this.immune(s, id)) { if (announce) ev.push({ type: 'resist', uid: s.uid, status: id }); return false; }
     const ex = s.statuses.find((x) => x.id === id);
-    if (ex) { ex.turns = Math.max(ex.turns, turns); ex.value = Math.max(ex.value, value); }
+    if (ex && id === 'taunt') { ex.turns = Math.max(ex.turns, turns); ex.value = value; }   // the newest taunter wins
+    else if (ex) { ex.turns = Math.max(ex.turns, turns); ex.value = Math.max(ex.value, value); }
     else { s.statuses.push({ id, turns, value }); ev.push({ type: 'status', uid: s.uid, status: id, on: true }); }
     return true;
   }
@@ -505,6 +546,8 @@ export class Battle {
     }
     const before = this.hpTotal(t);
     ev.push(...this.strike(s, t, false, o));
+    // tank upgrade Challenge (v0.26): whoever attacks it in melee has to keep fighting it
+    if (this.has(t, 'challenger') && t.count > 0 && s.count > 0) this.addStatus(s, 'taunt', TAUNT.turns, t.uid, ev);
     const thorns = this.sm(t).thorns + this.status(t, 'thornskin') / 100;
     if (thorns > 0 && s.count > 0) {
       const dealt = before - this.hpTotal(t);
@@ -630,8 +673,8 @@ export class Battle {
   }
 
   /** Summon `count` creatures of `unitId` for `side` next to its stacks (they don't keep the side alive). */
-  private summonFor(side: Side, unitId: string, count: number, near: Stack[], ev: BattleEvent[]): boolean {
-    const def = UNITS[unitId];
+  private summonFor(side: Side, unit: string | UnitDef, count: number, near: Stack[], ev: BattleEvent[]): boolean {
+    const def = typeof unit === 'string' ? UNITS[unit] : unit;
     if (!def || count <= 0) return false;
     const around = near.flatMap((x) => this.cells(x).flatMap((c) => neighbors(c))).filter((h) => this.isFree(h) && !this.traps.has(key(h)));
     const free = around[Math.floor(this.random() * around.length)]
@@ -653,7 +696,8 @@ export class Battle {
     const skill = (name: string) => ev.push({ type: 'skill', side, name: `skill.${name}` });
     if (hero.summon && (this.round === 1 || (this.round === 4 && m.summonTwice > 0))) {
       const at = ev.length;
-      if (this.summonFor(side, hero.summon.id, hero.summon.count, own, ev)) ev.splice(at, 0, { type: 'skill', side, name: 'skill.summon' });
+      const def = summonDef(hero.summon.id, hero.summon.tier);
+      if (def && this.summonFor(side, def, hero.summon.count, own, ev)) ev.splice(at, 0, { type: 'skill', side, name: 'skill.summon' });
     }
     if (m.decay > 0) {
       const foes = this.foesOf(side);
@@ -1021,14 +1065,21 @@ export class Battle {
 
   /** Targets the active ability of `s` may use right now (uids); [s.uid] for self abilities; [] = not usable. */
   abilityTargets(s: Stack): number[] {
+    const list = this.abilityTargetsAll(s);
+    // taunted: enemy-targeted abilities only on the taunter (if it can be reached at all)
+    if (this.ability(s)?.target === 'enemy' && this.tauntedBy(s)) return list.filter((u) => this.mayAttack(s, this.stack(u)));
+    return list;
+  }
+  private abilityTargetsAll(s: Stack): number[] {
     const ab = this.ability(s);
     if (!ab || s.cooldown > 0) return [];
     const enemies = this.enemiesOf(s).filter((e) => this.targetable(e));
     switch (ab.id) {
-      case 'spearWall': case 'disembody': return [s.uid];
+      case 'spearWall': return [s.uid];
+      case 'haunt': return this.enemiesOf(s).some((e) => this.sdist(s, e) <= TAUNT.haunt) ? [s.uid] : [];
       case 'shieldFormation': return [s.uid];
       case 'holyStrike': return this.adjacentEnemies(s).some((e) => this.targetable(e)) ? [s.uid] : [];
-      case 'rotStench': return this.adjacentEnemies(s).length ? [s.uid] : [];
+      case 'rotStench': return this.enemiesOf(s).some((e) => this.sdist(s, e) <= TAUNT.rotStench) ? [s.uid] : [];
       case 'boneSwarm': return neighbors(s.pos).some((h) => this.isFree(h)) ? [s.uid] : [];
       case 'aimedShot': return this.canShoot(s) ? enemies.map((e) => e.uid) : [];
       case 'revival': return [s, ...this.alliesOf(s)].filter((a) => a.summonRounds === undefined && (a.count - 1) * a.def.hp + a.topHp < a.startCount * a.def.hp).map((a) => a.uid);
@@ -1039,7 +1090,7 @@ export class Battle {
         return this.adjacentEnemies(s).filter((e) => this.targetable(e) && (ab.id !== 'smash' || !this.immune(e, 'stun'))).map((e) => e.uid);
       case 'mark': case 'fireSpark': return enemies.map((e) => e.uid);
       case 'doubleShot': case 'explosiveBolt': case 'axeVolley': case 'infernoBlast': return this.canShoot(s) ? enemies.map((e) => e.uid) : [];
-      case 'entangle': return enemies.filter((e) => this.sdist(s, e) <= 4 && !e.def.flying).map((e) => e.uid);
+      case 'entangle': return enemies.filter((e) => this.sdist(s, e) <= 4 && !e.def.flying && !this.immune(e, 'root')).map((e) => e.uid);
       case 'sporeCloud': return enemies.filter((e) => this.sdist(s, e) <= 4).map((e) => e.uid);
       case 'seduce': return enemies.filter((e) => this.sdist(s, e) <= 4 && !this.immune(e, 'stun')).map((e) => e.uid);
       case 'burrow': case 'hunt': case 'hellPortal': return enemies.filter((e) => this.landingHex(s, e) !== null).map((e) => e.uid);
@@ -1087,13 +1138,28 @@ export class Battle {
     const victims = (): Stack[] => this.abilityVictims(s, at ? undefined : t, at);
     const main = (v: Stack): boolean => at ? this.cells(v).some((c) => eq(c, at)) : v === t;
     switch (ab.id) {
-      case 'spearWall': this.addStatus(s, 'spearwall', 1, 1, ev); break;
-      case 'disembody': this.addStatus(s, 'disembodied', 1, 1, ev); break;
+      case 'spearWall':
+        // v0.26: also taunts the enemies close by and lasts one turn longer
+        this.addStatus(s, 'spearwall', 2, 1, ev);
+        this.tauntAround(s, TAUNT.spearWall, ev);
+        break;
+      case 'haunt':
+        // v0.26 (was Disembody: untouchable for a turn - the opposite of a tank): the ethereal ghost draws every enemy
+        // close by onto itself and weakens them
+        for (const e of this.enemiesOf(s).filter((x) => this.sdist(s, x) <= TAUNT.haunt)) {
+          this.addStatus(e, 'taunt', TAUNT.turns, s.uid, ev, true);
+          this.addStatus(e, 'atkDown', 2, 2, ev);
+        }
+        break;
       case 'shieldFormation':
         for (const a of [s, ...this.adjacentAllies(s)]) this.addStatus(a, 'shield', 2, 4, ev);
         break;
       case 'rotStench':
-        for (const e of this.adjacentEnemies(s)) this.addStatus(e, 'atkDown', 2, 3, ev);
+        // v0.26: radius 2 instead of adjacent only, and the stench taunts
+        for (const e of this.enemiesOf(s).filter((x) => this.sdist(s, x) <= TAUNT.rotStench)) {
+          this.addStatus(e, 'atkDown', 2, 3, ev);
+          this.addStatus(e, 'taunt', TAUNT.turns, s.uid, ev, true);
+        }
         break;
       case 'aimedShot':
         s.shots--;
@@ -1189,12 +1255,15 @@ export class Battle {
       case 'ironStance':
         this.addStatus(s, 'shield', 2, 8, ev);
         this.addStatus(s, 'root', 2, 1, ev);
+        this.tauntAround(s, TAUNT.ironStance, ev);   // v0.26
         break;
       case 'overpressure': {
-        const cost = Math.max(1, Math.floor(this.hpTotal(s) * 0.15));
-        const kills = this.damage(s, cost);
-        ev.push({ type: 'dot', uid: s.uid, damage: cost, kills, left: s.count });
-        for (const e of this.adjacentEnemies(s).filter((x) => this.targetable(x))) ev.push(...this.strike(s, e, false, { kind: 'area', mult: 1.1 }));
+        // v0.26: no longer costs 15 % of its own HP (a tank hurting itself); the blast taunts and the golem vents into armour
+        for (const e of this.adjacentEnemies(s).filter((x) => this.targetable(x))) {
+          ev.push(...this.strike(s, e, false, { kind: 'area', mult: 1 }));
+          if (e.count > 0) this.addStatus(e, 'taunt', TAUNT.turns, s.uid, ev, true);
+        }
+        if (s.count > 0) this.addStatus(s, 'shield', 2, 4, ev);
         break;
       }
       case 'finalStand':
@@ -1282,6 +1351,8 @@ export class Battle {
       case 'curseOfWeakness': list = enemies.filter((e) => can(e, 'atkDown')); break;
       case 'quicksand': list = enemies.filter((e) => can(e, 'defDown')); break;
       case 'fear': list = enemies.filter((e) => can(e, 'fear')); break;
+      case 'confusion': list = enemies.filter((e) => can(e, 'confused')); break;
+      case 'entanglingRoots': list = enemies.filter((e) => can(e, 'root')); break;
       case 'inferno': list = enemies.filter((e) => can(e, 'burn')); break;
       case 'earthquake': list = enemies.filter((e) => !e.def.flying); break;
       case 'healingRain': list = allies.filter((a) => missing(a, false)); break;
@@ -1370,17 +1441,21 @@ export class Battle {
     this.castsDone[side]++;
     this.castThisRound[side] = this.castsDone[side] >= 1 + this.mods[side].extraCast;
     const ev: BattleEvent[] = [{ type: 'cast', side, spell: id, target, at, mana: this.mana[side] }];
-    ev.push(...this.spellEffect(side, id, target, this.spellLevel(side, id), false, at));
+    const first = this.spellEffect(side, id, target, this.spellLevel(side, id), false, at);
+    ev.push(...first);
     if (this.echoFor(side, id)) {
-      // echo: once more on a random valid target, another one than the first if possible
+      // echo: once more on a random valid target, another one than the first if possible;
+      // area spells (v0.26, Ben 07.12.) prefer a stack the first cast did not hit and splash around it again
+      const isArea = SPELLS[id].target === 'area';
+      const hit = new Set(first.filter((e) => e.type === 'spellHit' || e.type === 'status').map((e) => (e as { uid: number }).uid));
       const pool = this.spellTargets(side, id, true).filter((u) => this.stack(u).count > 0);   // already paid: no mana check
-      const others = pool.filter((u) => u !== target);
-      const from = others.length ? others : pool;
+      const others = pool.filter((u) => u !== target && !(isArea && hit.has(u)));
+      const from = others.length ? others : pool.filter((u) => u !== target).length ? pool.filter((u) => u !== target) : pool;
       if (from.length) {
         const u = from[Math.floor(this.random() * from.length)];
         ev.push({ type: 'cast', side, spell: id, target: u, mana: this.mana[side], echo: true });
-        // only that one target: chains do not jump, area spells do not splash
-        ev.push(...this.spellEffect(side, id, u, this.spellLevel(side, id), true));
+        // chains do not jump again; area spells hit the new target and every enemy next to it
+        ev.push(...this.spellEffect(side, id, u, this.spellLevel(side, id), !isArea));
       }
     }
     this.checkEnd(ev);
@@ -1685,10 +1760,10 @@ export class Battle {
     if (!s || this.winner) return false;
     switch (a.type) {
       case 'move': return this.reachable(s).has(key(a.to));
-      case 'shoot': { const t = this.stack(a.target); return !!t && this.targetable(t) && t.side !== s.side && this.canShoot(s); }
+      case 'shoot': { const t = this.stack(a.target); return !!t && this.targetable(t) && t.side !== s.side && this.canShoot(s) && this.mayAttack(s, t); }
       case 'melee': {
         const t = this.stack(a.target);
-        if (!t || !this.targetable(t) || t.side === s.side || this.sdist(s, t, a.from) !== 1) return false;
+        if (!t || !this.targetable(t) || t.side === s.side || this.sdist(s, t, a.from) !== 1 || !this.mayAttack(s, t)) return false;
         return eq(a.from, s.pos) || this.reachable(s).has(key(a.from));
       }
       case 'ability': {
@@ -1759,6 +1834,20 @@ export class Battle {
   private hpTotal(s: Stack): number { return (s.count - 1) * s.def.hp + s.topHp; }
 
   /** Score for using the active ability now (and on which target); null if not worth it. */
+  /** AI: what taunting the enemies within `radius` is worth - only with allies to protect; enemies that would rather
+   *  hit someone else count more than those already fighting the tank. */
+  private tauntValue(s: Stack, radius: number): number {
+    const allies = this.alliesOf(s).filter((a) => a.summonRounds === undefined);
+    if (!allies.length) return 0;
+    let v = 0;
+    for (const e of this.enemiesOf(s)) {
+      if (this.sdist(s, e) > radius || this.immune(e, 'taunt') || this.tauntedBy(e) === s) continue;
+      const threat = allies.some((a) => this.sdist(a, e) <= e.def.speed + 1 || !!e.def.ranged);
+      v += e.count * e.def.cost * (threat ? 0.15 : 0.05);
+    }
+    return v;
+  }
+
   private abilityChoice(s: Stack): { score: number; target?: number } | null {
     const targets = this.abilityTargets(s);
     if (!targets.length) return null;
@@ -1767,13 +1856,13 @@ export class Battle {
     const enemies = this.enemiesOf(s);
     const threatened = enemies.some((e) => !e.def.ranged && this.sdist(s, e) <= e.def.speed + 1);
     switch (ab.id) {
-      case 'spearWall': return threatened && !this.adjacentEnemies(s).length ? { score: 8 } : null;
-      case 'disembody': return this.adjacentEnemies(s).length && this.hpTotal(s) < s.startCount * s.def.hp * 0.6 ? { score: 12 } : null;
+      case 'spearWall': { const sc = this.tauntValue(s, TAUNT.spearWall); return sc > 0 ? { score: sc + (threatened ? 8 : 0) } : null; }
+      case 'haunt': { const sc = this.tauntValue(s, TAUNT.haunt); return sc > 0 ? { score: sc * 1.2 } : null; }
       case 'shieldFormation': {
         const allies = this.adjacentAllies(s).length;
         return threatened && allies >= 1 && !this.adjacentEnemies(s).length ? { score: 6 + allies * 4 } : null;
       }
-      case 'rotStench': return this.adjacentEnemies(s).length >= 2 ? { score: 15 } : null;
+      case 'rotStench': { const sc = this.tauntValue(s, TAUNT.rotStench); return sc > 0 ? { score: sc * 1.2 } : null; }
       case 'boneSwarm': return this.round <= 2 ? { score: 20 } : null;
       case 'holyStrike': {
         const n = this.adjacentEnemies(s).length;
@@ -1802,11 +1891,11 @@ export class Battle {
       }
       case 'rootStrike': case 'rampage': case 'overpressure': {
         const n = this.adjacentEnemies(s).length;
-        return n >= (ab.id === 'overpressure' ? 2 : 1) ? { score: 1000 + 40 * n } : null;
+        return n >= 1 ? { score: 1000 + 40 * n } : null;
       }
       case 'howl': return this.enemiesOf(s).filter((e) => this.sdist(s, e) <= 2).length >= 2 ? { score: 30 } : null;
       case 'warcry': return threatened || this.adjacentEnemies(s).length ? { score: 18 } : null;
-      case 'ironStance': return this.adjacentEnemies(s).length >= 2 ? { score: 25 } : null;
+      case 'ironStance': { const sc = this.tauntValue(s, TAUNT.ironStance); return sc > 0 || this.adjacentEnemies(s).length >= 2 ? { score: 25 + sc } : null; }
       case 'worldfire': return this.enemiesOf(s).length >= 2 && this.hpTotal(s) > s.startCount * s.def.hp * 0.5 ? { score: 1000 + 50 * this.enemiesOf(s).length } : null;
       case 'bloodSacrifice': {
         let best: number | undefined; let bs = 0;
@@ -1843,7 +1932,8 @@ export class Battle {
   decide(): Action {
     const s = this.active!;
     if (this.has(s, 'treasure')) return this.fleeAction(s);
-    const enemies = this.enemiesOf(s).filter((e) => this.targetable(e));
+    const reach = this.reachable(s);
+    const enemies = this.enemiesOf(s).filter((e) => this.targetable(e) && this.mayAttack(s, e, reach));   // taunt (v0.26)
     const expected = (p: AttackPreview) => (p.minKills + p.maxKills) / 2;
     const abil = this.abilityChoice(s);
     if (abil && abil.score >= 1000) return { type: 'ability', target: abil.target };
@@ -1859,7 +1949,6 @@ export class Battle {
       return { type: 'shoot', target: best.uid };
     }
 
-    const reach = this.reachable(s);
     let bestAct: Action | null = null;
     let bestScore = -Infinity;
     for (const e of enemies) {
@@ -1885,6 +1974,7 @@ export class Battle {
 
     let target = enemies[0];
     for (const e of enemies) if (this.sdist(s, e) < this.sdist(s, target)) target = e;
+    target = this.tauntedBy(s) ?? target;   // taunted but out of reach: walk towards the taunter
     let bestHex: Hex | null = null;
     let bestD = this.sdist(s, target);
     for (const [, path] of reach) {

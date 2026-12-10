@@ -109,6 +109,8 @@ interface StackView {
 /** Depth of the count plates: above every unit (depth = y + 10 < 1200), below effects (3000+) and the HUD (2000). */
 const OVERLAY_DEPTH = 1500;
 const sheetKey = (d: UnitDef) => `sheet_${d.id}`;
+/** Back to the unit's own colour after a hit flash (elementals are tinted, v0.26). */
+const baseTint = (sp: Phaser.GameObjects.Sprite, d: UnitDef) => (d.tint ? sp.setTint(parseInt(d.tint.slice(1), 16)) : sp.clearTint());
 const portraitKey = (d: UnitDef) => `portrait_${d.id}`;
 const unitName = (d: UnitDef) => t(`unit.${d.id}`);
 
@@ -617,6 +619,7 @@ export class BattleScene extends Phaser.Scene {
     } else {
       sprite.play({ key: animKey, startFrame: Math.floor(Math.random() * 32) });
     }
+    baseTint(sprite, s.def);
     sprite.setData('faceLeft', !!s.def.faceLeft);
     this.face(sprite, s.side === 'enemy');
 
@@ -717,7 +720,7 @@ export class BattleScene extends Phaser.Scene {
     }
     const shoot = this.battle.canShoot(s);
     for (const e of this.battle.enemiesOf(s)) {
-      const can = shoot || this.battle.meleeFrom(s, e, this.reach).length > 0;
+      const can = (shoot || this.battle.meleeFrom(s, e, this.reach).length > 0) && this.battle.mayAttack(s, e, this.reach);
       if (!can) continue;
       this.polyStack(g, e, 0xff5040, 0.30, 0xff8a70, 0.85);
     }
@@ -1266,7 +1269,7 @@ export class BattleScene extends Phaser.Scene {
       this.tweens.add({ targets: fx, scale: fx.scale * 1.3, alpha: 0, duration: 500, onComplete: () => fx.destroy() });
     }
     v.sprite.setTint(0xff8a6a);
-    this.time.delayedCall(180, () => v.sprite.clearTint());
+    this.time.delayedCall(180, () => baseTint(v.sprite, v.stack.def));
     if (e.damage > 0) this.floatText(e.uid, `-${e.damage}`, '#ffb070');
     if (e.kills > 0) this.floatText(e.uid, `☠ ${e.kills}`, '#ffffff', -40, 120);
     this.setCount(e.uid, e.left);
@@ -1290,6 +1293,7 @@ export class BattleScene extends Phaser.Scene {
       return null;
     }
     if (occ && occ.side !== s.side) {
+      if (!this.battle.mayAttack(s, occ, this.reach)) return null;   // taunted (v0.26): only the taunter
       if (this.battle.canShoot(s)) return { action: { type: 'shoot', target: occ.uid }, target: occ };
       const opts = this.battle.meleeFrom(s, occ, this.reach);
       if (!opts.length) return null;
@@ -1645,7 +1649,7 @@ export class BattleScene extends Phaser.Scene {
             }
             this.floatText(e.uid, `-${e.damage}`, `#${col.toString(16).padStart(6, '0')}`);
             v.sprite.setTint(col);
-            this.time.delayedCall(200, () => v.sprite.clearTint());
+            this.time.delayedCall(200, () => baseTint(v.sprite, v.stack.def));
             this.setCount(e.uid, e.left);
             const lk = e.source === 'thorns' ? 'battle.log.thorns' : burn ? 'battle.log.burn' : e.source === 'trap' ? 'battle.log.trapDmg'
               : e.source === 'skill' || e.source === 'decay' || e.source === 'hellfire' ? 'battle.log.skillDmg' : 'battle.log.poison';
@@ -1841,7 +1845,7 @@ export class BattleScene extends Phaser.Scene {
     fx.setScale(150 / fx.width).setAlpha(0.95);
     this.tweens.add({ targets: fx, scale: fx.scale * 1.3, alpha: 0, duration: 380, onComplete: () => fx.destroy() });
     tv.sprite.setTint(0xff6a5a);
-    this.time.delayedCall(160, () => tv.sprite.clearTint());
+    this.time.delayedCall(160, () => baseTint(tv.sprite, tv.stack.def));
     const bx = tv.box.x;
     this.tweens.add({ targets: tv.box, x: bx + (facing ? -10 : 10), duration: 50, yoyo: true, repeat: 1, onComplete: () => { tv.box.x = bx; } });
     this.floatText(e.target, `-${e.damage}`, '#ff6b5b');

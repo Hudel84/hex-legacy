@@ -18,7 +18,8 @@ import {
 } from '../src/run/state';
 import { rollItem, rollConsumable } from '../src/run/items';
 import { offer, bossRelics } from '../src/run/perks';
-import { buildEnemy, battleConfig, DIFFICULTY, finalConfig } from '../src/run/encounters';
+import { buildEnemy, battleConfig, DIFFICULTY, finalConfig, ACT_HARDER } from '../src/run/encounters';
+if (process.env.HARDER) Object.assign(ACT_HARDER, JSON.parse(process.env.HARDER));   // e.g. HARDER='{"2":1.2,"3":1.3}'
 import { HEROES } from '../src/run/heroes';
 import { Rng } from '../src/run/rng';
 import { getMeta, BUILDINGS, maxLevel, nextCost, canAfford, build, blockedByTownHall, addRes, heroUnlocked, type Res } from '../src/meta/meta';

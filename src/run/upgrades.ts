@@ -32,6 +32,7 @@ export const UPGRADES: UpgradeDef[] = [
   U('t_regen', 'tank', { mods: { regen: 0.04 } }),
   U('t_unshaken', 'tank', { passive: 'stunImmune', mods: { taken: 0.04 } }),
   U('t_shieldwall', 'tank', { mods: { startShield: 4 } }),
+  U('t_challenge', 'tank', { passive: 'challenger', def: 1 }),   // v0.26: melee attackers are taunted
   U('tc_juggernaut', 'tank', { cap: true, hp: 0.15, passive: 'unlimitedRetaliation' }),
   U('tc_bastion', 'tank', { cap: true, passive: 'rangedResist', mods: { taken: 0.1 } }),
   // ---- fighter: damage, crits, tempo ----

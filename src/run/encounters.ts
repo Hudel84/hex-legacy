@@ -105,7 +105,7 @@ export function actScaled(def: UnitDef, act: number): UnitDef {
   };
 }
 
-export interface EnemyArmy { army: { id: string; count: number; act?: number; boss?: number; mult?: number }[]; hero: { atk: number; def: number }; }
+export interface EnemyArmy { army: { id: string; count: number; act?: number; boss?: number; mult?: number; hp?: number }[]; hero: { atk: number; def: number }; }
 
 /** Late bosses and the Void God are a bit tougher since unit upgrades go up to level 5 (20.11.). */
 export const BOSS_SCALE: Record<number, number> = { 1: 1, 2: 1.35, 3: 1.6 };
@@ -125,13 +125,15 @@ export const TREASURE_GOBLIN = 'neutral_treasure_goblin';
 export const TREASURE_CHANCE = 0.1;
 
 /** early: extra factor for the very first fights of a run (index = global floor), so a fresh run without city can win its first fight (27.11.). */
-export const DIFFICULTY = { base: 500, start: 0.5, perFloor: 0.075, perFloorLate: 0.015, elite: 1.1, boss: 0.55, bossEscort: 1.2, final: 1.0, finalSpawn: 7, finalHero: 6, early: [0.75, 0.88] as number[] };
+export const DIFFICULTY = { base: 500, start: 0.5, perFloor: 0.075, perFloorLate: 0.015, elite: 1.1, boss: 0.55, bossEscort: 1.2, final: 1.0, finalSpawn: 7, finalHero: 6, early: [0.75, 0.88] as number[],
+  /** extra life of the act bosses (index = act - 1) and of the Void God (v0.26, Ben 07.12.: bosses more HP), life only */
+  bossHp: [1.15, 1.25, 1.3] as number[], finalHp: 1.2 };
 
 /**
  * Acts 2 and 3 harder (v0.22.1, Ben 30.11.: act 2 +20 %, act 3 +30 %): enemy armies (normal, elite escort, boss escort)
  * get more units, elites and bosses (also the Void God) more life and damage (via bossScaled).
  */
-export const ACT_HARDER: Record<number, number> = { 1: 1, 2: 1.2, 3: 1.3 };
+export const ACT_HARDER: Record<number, number> = { 1: 1, 2: 1.3, 3: 1.45 };   // v0.26 (Ben 07.12.: acts 2 + 3 harder), before 1.2 / 1.3
 export const actHarder = (r: RunState = run()): number => ACT_HARDER[r.act] ?? 1;
 
 /** Enemy budget factor: steep in act 1, flatter in acts 2 and 3 (the player's growth slows down there too). */
@@ -154,7 +156,7 @@ export function buildEnemy(node: MapNode, groupOverride?: string): EnemyArmy {
 
   if (node.type === 'boss') {
     const b = BOSSES[r.biome] ?? BOSSES.meadows;
-    out.push({ id: b.id, count: 1, boss: (BOSS_SCALE[r.act] ?? 1) * ASC.boss(A) * H });   // ascension 5: mighty bosses
+    out.push({ id: b.id, count: 1, boss: (BOSS_SCALE[r.act] ?? 1) * ASC.boss(A) * H, hp: DIFFICULTY.bossHp[r.act - 1] ?? 1 });   // ascension 5: mighty bosses
     // the escort grows with the act like normal fights (act 1: as before)
     const rest = Math.max(40, DIFFICULTY.base * DIFFICULTY.boss * (1 + DIFFICULTY.bossEscort * (r.act - 1))) * ASC.enemyBudget(A) * H;
     for (const e of b.escort) out.push({ id: e, count: Math.max(2, Math.round(rest * 0.5 / UNITS[e].cost)) });
@@ -248,7 +250,8 @@ export function battleConfig(node: MapNode, enemy: EnemyArmy, rewardMul = 1): Ru
         hero: enemy.hero,
         army: enemy.army.map((a) => {
           const d = a.boss ? bossScaled(UNITS[a.id], a.boss) : a.act ? actScaled(UNITS[a.id], a.act) : UNITS[a.id];
-          return { def: a.mult && a.mult !== 1 ? bossScaled(d, a.mult) : d, count: a.count };
+          const e = a.mult && a.mult !== 1 ? bossScaled(d, a.mult) : d;
+          return { def: a.hp && a.hp !== 1 ? { ...e, hp: Math.round(e.hp * a.hp) } : e, count: a.count };
         }),
         // ascension 4 / 5 / 8: tough, raging, battle-hardened foes
         mods: combine({ hp: ASC.enemyHp(A), bossRage: ASC.bossRage(A), crit: ASC.enemyCrit(A), morale: ASC.enemyMorale(A) }),
@@ -268,7 +271,7 @@ export function finalConfig(): RunBattleConfig {
   const node = r.map.find((n) => n.id === r.currentNode) ?? r.map[r.map.length - 1];
   const enemy: EnemyArmy = {
     // act 3 is harder (v0.22.1): the Void God and its spawn too
-    army: [{ id: 'boss_final_void_god', count: 1, boss: DIFFICULTY.final * ACT_HARDER[3] },
+    army: [{ id: 'boss_final_void_god', count: 1, boss: DIFFICULTY.final * ACT_HARDER[3], hp: DIFFICULTY.finalHp },
       { id: 'summon_void_spawn', count: Math.round(DIFFICULTY.finalSpawn * ASC.voidSpawn(ascOf(r)) * ACT_HARDER[3]) }],
     hero: { atk: DIFFICULTY.finalHero, def: DIFFICULTY.finalHero },
   };

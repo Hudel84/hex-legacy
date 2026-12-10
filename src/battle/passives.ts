@@ -77,6 +77,13 @@ export const PASSIVE_MODS: Record<string, ModPatch> = {
   mischief: { morale: 0.15 },  // demon_t1_imp
   hellPack: { crit: 0.1, morale: 0.1 },  // demon_t2_hellhound
   infernalFocus: { ranged: 0.1, crit: 0.1 },  // demon_t5_fire_lord
+  // elementals of the Summoning talent (v0.26)
+  lightBody: { morale: 0.1, crit: 0.1 },  // summon_light_elemental
+  thornBark: { thorns: 0.2 },  // summon_nature_elemental
+  earthBulk: { taken: 0.15, counters: 1 },  // summon_earth_elemental
+  shadowDrain: { lifesteal: 0.2 },  // summon_shadow_elemental
+  stormSurge: { ini: 2, crit: 0.1 },  // summon_storm_elemental
+  flameBody: { thorns: 0.15, critDmg: 0.5 },  // summon_fire_elemental
 };
 
 /** Modifiers a unit brings with it: people passive and modifier passives. */

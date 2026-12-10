@@ -32,6 +32,8 @@ export interface UnitDef {
   passives?: string[];
   sheet: string;            // idle sprite sheet path (relative to assets/)
   still?: string;           // use this still image instead (idle video cut the figure off)
+  elemental?: boolean;      // Summoning talent creature (v0.26): stats come from its people's unit of the summoned tier
+  tint?: string;            // colour tint of the sprite (#rrggbb), e.g. elementals that borrow a neutral's artwork
   portrait: string;
 }
 
@@ -42,7 +44,7 @@ export interface HeroStats {
   knowledge?: number;      // 10 mana per point (Wissen)
   spells?: { id: string; level: number }[];
   consumables?: string[];  // belt: consumable ids ('' = empty place)
-  summon?: { id: string; count: number };  // Summoning talent: creatures that join at battle start
+  summon?: { id: string; count: number; tier?: number };  // Summoning talent: creatures that join at battle start (elementals: tier)
 }
 
 /** One stack on the battlefield. */
@@ -71,7 +73,9 @@ export interface Stack {
 export type StatusId = 'poison' | 'atkDown' | 'defDown' | 'shield' | 'spearwall' | 'disembodied'
   // from hero spells and people passives
   | 'bless' | 'ward' | 'haste' | 'slow' | 'focus' | 'confused' | 'fear' | 'root' | 'regrowth' | 'thornskin'
-  | 'burn' | 'frenzy' | 'fury' | 'marked' | 'stun';
+  | 'burn' | 'frenzy' | 'fury' | 'marked' | 'stun'
+  // taunt (v0.26): value = uid of the taunting stack, which the taunted stack must attack if it can
+  | 'taunt';
 export interface Status { id: StatusId; turns: number; value: number; }
 
 export type BattleEvent =

@@ -1,6 +1,6 @@
 // Run state: everything about the current run, saved to localStorage after every node.
 import { ASC, ascOf } from './ascension';
-import { UNITS } from '../data/units';
+import { UNITS, ELEMENTAL_OF, summonDef } from '../data/units';
 import type { UnitDef } from '../battle/types';
 import { generateMap, type MapNode } from './mapgen';
 import { heroById } from './heroes';
@@ -342,7 +342,7 @@ export function draftPool(faction: string, floor: number): string[] {
   const act = current?.act ?? 1;
   const gf = (act - 1) * 13 + floor;
   const maxTier = gf < 3 ? 3 : gf < 7 ? 4 : gf < 17 ? 5 : 6;
-  return Object.values(UNITS).filter((u) => u.faction === faction && u.tier <= maxTier && unitUnlocked(u.id)).map((u) => u.id);
+  return Object.values(UNITS).filter((u) => u.faction === faction && !u.elemental && u.tier <= maxTier && unitUnlocked(u.id)).map((u) => u.id);
 }
 
 /** Meta resources found during the run (transferred to the city at the end). */
@@ -554,15 +554,15 @@ export function chooseTalentUpgrade(perkId: string, r = run()): void {
   r.pendingTalent = null;
 }
 
-/** Summoning talent: creatures of the hero's people (tier 1 + summonTier) worth a share of the leadership. */
-export function summonFor(r = run()): { id: string; count: number } | undefined {
+/** Summoning talent: the elemental of the hero's people (tier 1 + summonTier, v0.26) worth a share of the leadership. */
+export function summonFor(r = run()): { id: string; count: number; tier: number } | undefined {
   const m = playerMods(r);
   if (m.summon <= 0) return undefined;
   const faction = heroById(r.heroId).faction;
   const tier = Math.min(6, 1 + m.summonTier);
-  const def = Object.values(UNITS).find((u) => u.faction === faction && u.tier === tier);
+  const def = summonDef(ELEMENTAL_OF[faction] ?? '', tier);
   if (!def) return undefined;
-  return { id: def.id, count: Math.max(1, Math.floor(heroTotals(r).lead * m.summon / def.cost)) };
+  return { id: def.id, count: Math.max(1, Math.floor(heroTotals(r).lead * m.summon / def.cost)), tier };
 }
 
 export const perkFactor = (k: RunKey, r = run()): number =>
