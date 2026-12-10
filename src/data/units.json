@@ -2359,9 +2359,8 @@
       "lightBody"
     ],
     "elemental": true,
-    "tint": "#ffe7a0",
-    "sheet": "neutrals/animated/anim_neutral_will_o_wisps_idle_sheet_8x4.webp",
-    "portrait": "ui/portraits/neutrals/portrait_neutral_will_o_wisps.webp"
+    "sheet": "summons/animated/anim_summon_light_elemental_idle_sheet_8x4.webp",
+    "portrait": "ui/portraits/summons/portrait_summon_light_elemental.webp"
   },
   "summon_nature_elemental": {
     "faction": "elf",
@@ -2381,9 +2380,9 @@
       "thornBark"
     ],
     "elemental": true,
-    "tint": "#b6f08a",
-    "sheet": "neutrals/animated/anim_neutral_treant_idle_sheet_8x4.webp",
-    "portrait": "ui/portraits/neutrals/portrait_neutral_treant.webp"
+    "sheet": "summons/animated/anim_summon_nature_elemental_idle_sheet_8x4.webp",
+    "portrait": "ui/portraits/summons/portrait_summon_nature_elemental.webp",
+    "still": "summons/summon_nature_elemental.webp"
   },
   "summon_earth_elemental": {
     "faction": "dwarf",
@@ -2403,9 +2402,8 @@
       "earthBulk"
     ],
     "elemental": true,
-    "tint": "#e0c49a",
-    "sheet": "neutrals/animated/anim_neutral_moss_stone_golem_idle_sheet_8x4.webp",
-    "portrait": "ui/portraits/neutrals/portrait_neutral_moss_stone_golem.webp"
+    "sheet": "summons/animated/anim_summon_earth_elemental_idle_sheet_8x4.webp",
+    "portrait": "ui/portraits/summons/portrait_summon_earth_elemental.webp"
   },
   "summon_shadow_elemental": {
     "faction": "undead",
@@ -2427,9 +2425,8 @@
       "shadowDrain"
     ],
     "elemental": true,
-    "tint": "#b69cff",
-    "sheet": "neutrals/animated/anim_neutral_banshee_idle_sheet_8x4.webp",
-    "portrait": "ui/portraits/neutrals/portrait_neutral_banshee.webp"
+    "sheet": "summons/animated/anim_summon_shadow_elemental_idle_sheet_8x4.webp",
+    "portrait": "ui/portraits/summons/portrait_summon_shadow_elemental.webp"
   },
   "summon_storm_elemental": {
     "faction": "orc",
@@ -2450,9 +2447,8 @@
       "stormSurge"
     ],
     "elemental": true,
-    "tint": "#9fd8ff",
-    "sheet": "neutrals/animated/anim_neutral_air_elemental_idle_sheet_8x4.webp",
-    "portrait": "ui/portraits/neutrals/portrait_neutral_air_elemental.webp"
+    "sheet": "summons/animated/anim_summon_storm_elemental_idle_sheet_8x4.webp",
+    "portrait": "ui/portraits/summons/portrait_summon_storm_elemental.webp"
   },
   "summon_fire_elemental": {
     "faction": "demon",
@@ -2472,8 +2468,7 @@
       "flameBody"
     ],
     "elemental": true,
-    "tint": "#ffb080",
-    "sheet": "neutrals/animated/anim_neutral_fire_elemental_idle_sheet_8x4.webp",
-    "portrait": "ui/portraits/neutrals/portrait_neutral_fire_elemental.webp"
+    "sheet": "summons/animated/anim_summon_fire_elemental_idle_sheet_8x4.webp",
+    "portrait": "ui/portraits/summons/portrait_summon_fire_elemental.webp"
   }
 }

@@ -54,6 +54,29 @@ const ANIM_SHEETS: Record<string, [number, number, number]> = {   // columns, ro
   vfx_anim_fire_explosion: [5, 5, 21], vfx_anim_fire_explosion_gifvariant: [4, 3, 12], vfx_anim_meteor_strike: [5, 5, 25],
   vfx_anim_poison_gas: [5, 6, 28], vfx_anim_shadow_smoke: [5, 5, 25], vfx_anim_ice_spikes: [6, 5, 28], vfx_anim_tornado: [5, 5, 25],
   vfx_anim_water_wave: [5, 6, 28], vfx_anim_buff_blessing: [5, 6, 28],
+  // Freebeat MAGI-2 (10.12.): one per spell
+  vfx_anim_spell_smite: [6, 5, 28],
+  vfx_anim_spell_holyHeal: [6, 5, 28],
+  vfx_anim_spell_divineShield: [6, 5, 28],
+  vfx_anim_spell_radiantBurst: [6, 5, 28],
+  vfx_anim_spell_resurrection: [6, 5, 28],
+  vfx_anim_spell_haste: [6, 5, 28],
+  vfx_anim_spell_lightningBolt: [6, 5, 28],
+  vfx_anim_spell_chainLightning: [6, 5, 28],
+  vfx_anim_spell_curseOfWeakness: [6, 5, 28],
+  vfx_anim_spell_lifeDrain: [6, 5, 28],
+  vfx_anim_spell_confusion: [6, 5, 28],
+  vfx_anim_spell_raiseDead: [6, 5, 28],
+  vfx_anim_spell_entanglingRoots: [6, 5, 28],
+  vfx_anim_spell_thornArmor: [6, 5, 28],
+  vfx_anim_spell_regrowth: [6, 5, 28],
+  vfx_anim_spell_callOfTheWild: [6, 5, 28],
+  vfx_anim_spell_stoneSkin: [6, 5, 28],
+  vfx_anim_spell_rockSpike: [6, 5, 28],
+  vfx_anim_spell_quicksand: [6, 5, 28],
+  vfx_anim_spell_boulderThrow: [6, 5, 28],
+  vfx_anim_spell_earthquake: [6, 5, 28],
+  vfx_anim_spell_bloodRage: [6, 5, 28],
 };
 const SPELL_ANIM: Record<string, { k: string; size: number }> = {
   fireball: { k: 'vfx_anim_fire_explosion', size: 390 }, inferno: { k: 'vfx_anim_fire_explosion_gifvariant', size: 310 },
@@ -62,6 +85,29 @@ const SPELL_ANIM: Record<string, { k: string; size: number }> = {
   fear: { k: 'vfx_anim_shadow_smoke', size: 290 }, slow: { k: 'vfx_anim_ice_spikes', size: 310 },
   thunderstorm: { k: 'vfx_anim_tornado', size: 360 }, healingRain: { k: 'vfx_anim_water_wave', size: 310 },
   blessing: { k: 'vfx_anim_buff_blessing', size: 340 }, battleFocus: { k: 'vfx_anim_buff_blessing', size: 310 },
+  // own animations (Freebeat MAGI-2, 10.12.2026)
+  smite: { k: 'vfx_anim_spell_smite', size: 260 },
+  holyHeal: { k: 'vfx_anim_spell_holyHeal', size: 240 },
+  divineShield: { k: 'vfx_anim_spell_divineShield', size: 250 },
+  radiantBurst: { k: 'vfx_anim_spell_radiantBurst', size: 330 },
+  resurrection: { k: 'vfx_anim_spell_resurrection', size: 290 },
+  haste: { k: 'vfx_anim_spell_haste', size: 240 },
+  lightningBolt: { k: 'vfx_anim_spell_lightningBolt', size: 270 },
+  chainLightning: { k: 'vfx_anim_spell_chainLightning', size: 300 },
+  curseOfWeakness: { k: 'vfx_anim_spell_curseOfWeakness', size: 250 },
+  lifeDrain: { k: 'vfx_anim_spell_lifeDrain', size: 250 },
+  confusion: { k: 'vfx_anim_spell_confusion', size: 240 },
+  raiseDead: { k: 'vfx_anim_spell_raiseDead', size: 280 },
+  entanglingRoots: { k: 'vfx_anim_spell_entanglingRoots', size: 260 },
+  thornArmor: { k: 'vfx_anim_spell_thornArmor', size: 240 },
+  regrowth: { k: 'vfx_anim_spell_regrowth', size: 230 },
+  callOfTheWild: { k: 'vfx_anim_spell_callOfTheWild', size: 300 },
+  stoneSkin: { k: 'vfx_anim_spell_stoneSkin', size: 240 },
+  rockSpike: { k: 'vfx_anim_spell_rockSpike', size: 260 },
+  quicksand: { k: 'vfx_anim_spell_quicksand', size: 270 },
+  boulderThrow: { k: 'vfx_anim_spell_boulderThrow', size: 290 },
+  earthquake: { k: 'vfx_anim_spell_earthquake', size: 300 },
+  bloodRage: { k: 'vfx_anim_spell_bloodRage', size: 250 },
 };
 const animSheetPath = (k: string): string => `vfx/anim/${k}_sheet_${ANIM_SHEETS[k][0]}x${ANIM_SHEETS[k][1]}`;
 const SPELL_SND: Record<string, string> = { bloodRage: 'blood', inferno: 'fire', lightningBolt: 'lightning', chainLightning: 'lightning' };
@@ -1246,7 +1292,8 @@ export class BattleScene extends Phaser.Scene {
     // impact picture for spells without damage (damage spells show it on every hit)
     if (!tv && !sp.element && sp.target === 'massAlly' && SPELL_ANIM[e.spell]) {
       // healing rain and the like: the animation on every own stack
-      for (const v of this.views.values()) if (v.stack.side === e.side && v.stack.count > 0) this.playSpellAnim(e.spell, v.box.x, v.box.y - 60);
+      if (e.spell === 'callOfTheWild') this.playSpellAnim(e.spell, p.x + (e.side === 'player' ? 220 : -220), p.y - 40);   // once, the wolves follow
+      else for (const v of this.views.values()) if (v.stack.side === e.side && v.stack.count > 0) this.playSpellAnim(e.spell, v.box.x, v.box.y - 60);
       await this.wait(300);
     }
     if (tv && !sp.element) {
