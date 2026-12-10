@@ -2381,8 +2381,7 @@
     ],
     "elemental": true,
     "sheet": "summons/animated/anim_summon_nature_elemental_idle_sheet_8x4.webp",
-    "portrait": "ui/portraits/summons/portrait_summon_nature_elemental.webp",
-    "still": "summons/summon_nature_elemental.webp"
+    "portrait": "ui/portraits/summons/portrait_summon_nature_elemental.webp"
   },
   "summon_earth_elemental": {
     "faction": "dwarf",
