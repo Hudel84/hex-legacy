@@ -47,6 +47,23 @@ const SPELL_HIT: Record<string, string> = {
   confusion: 'vfx_hit_teleport', quicksand: 'vfx_hit_earth', entanglingRoots: 'vfx_hit_poison', stoneSkin: 'vfx_hit_earth',
   healingRain: 'vfx_hit_heal', callOfTheWild: 'vfx_hit_heal',
 };
+/** Animated impacts (v0.26, Ben 07.12.: every spell its own VFX): existing sprite sheets in vfx/anim (384 px frames).
+ *  Spells listed here play their animation instead of the still impact picture; the rest keep the still picture
+ *  until their own animation exists. */
+const ANIM_SHEETS: Record<string, [number, number, number]> = {   // columns, rows, frames used
+  vfx_anim_fire_explosion: [5, 5, 21], vfx_anim_fire_explosion_gifvariant: [4, 3, 12], vfx_anim_meteor_strike: [5, 5, 25],
+  vfx_anim_poison_gas: [5, 6, 28], vfx_anim_shadow_smoke: [5, 5, 25], vfx_anim_ice_spikes: [6, 5, 28], vfx_anim_tornado: [5, 5, 25],
+  vfx_anim_water_wave: [5, 6, 28], vfx_anim_buff_blessing: [5, 6, 28],
+};
+const SPELL_ANIM: Record<string, { k: string; size: number }> = {
+  fireball: { k: 'vfx_anim_fire_explosion', size: 390 }, inferno: { k: 'vfx_anim_fire_explosion_gifvariant', size: 310 },
+  meteor: { k: 'vfx_anim_meteor_strike', size: 440 }, poisonSpores: { k: 'vfx_anim_poison_gas', size: 360 },
+  deathCloud: { k: 'vfx_anim_shadow_smoke', size: 360 }, soulHarvest: { k: 'vfx_anim_shadow_smoke', size: 340 },
+  fear: { k: 'vfx_anim_shadow_smoke', size: 290 }, slow: { k: 'vfx_anim_ice_spikes', size: 310 },
+  thunderstorm: { k: 'vfx_anim_tornado', size: 360 }, healingRain: { k: 'vfx_anim_water_wave', size: 310 },
+  blessing: { k: 'vfx_anim_buff_blessing', size: 340 }, battleFocus: { k: 'vfx_anim_buff_blessing', size: 310 },
+};
+const animSheetPath = (k: string): string => `vfx/anim/${k}_sheet_${ANIM_SHEETS[k][0]}x${ANIM_SHEETS[k][1]}`;
 const SPELL_SND: Record<string, string> = { bloodRage: 'blood', inferno: 'fire', lightningBolt: 'lightning', chainLightning: 'lightning' };
 const BUFFS = new Set(['bless', 'ward', 'haste', 'focus', 'regrowth', 'thornskin', 'frenzy', 'shield', 'fury', 'spearwall', 'disembodied']);
 
@@ -303,6 +320,12 @@ export class BattleScene extends Phaser.Scene {
     if (tm.some((m) => (m?.hellfire ?? 0) > 0)) { magicImgs.push(['vfx_hit_fire_explosion', 'vfx/impacts/vfx_hit_fire_explosion']); magicSfx.push('sp_fire_impact'); }
     if (tm.some((m) => (m?.decay ?? 0) > 0)) magicSfx.push('sp_death_impact');
     for (const [k, p] of magicImgs) if (!this.textures.exists(k)) this.load.image(k, `${A}${p}.webp`);
+    // animated spell impacts for the spells (and scrolls) of this battle
+    const castable = [...book, ...[this.cfg.setup.player.hero.consumables ?? [], this.cfg.setup.enemy.hero.consumables ?? []].flat()
+      .map((c) => (c ? CONSUMABLES[c]?.spell : undefined)).filter((x): x is string => !!x)];
+    for (const k of new Set(castable.map((id) => SPELL_ANIM[id]?.k).filter((x): x is string => !!x))) {
+      if (!this.textures.exists(k)) this.load.spritesheet(k, `${A}${animSheetPath(k)}.webp`, { frameWidth: 384, frameHeight: 384 });
+    }
     for (const k of magicSfx) if (!this.cache.audio.exists(k)) this.load.audio(k, audioUrls(`audio/sfx/${k}.ogg`));
     const music = this.cfg.music ?? 'mus_battle';
     const amb = this.cfg.ambient ?? 'amb_meadows';
@@ -1221,9 +1244,15 @@ export class BattleScene extends Phaser.Scene {
       pr.destroy();
     }
     // impact picture for spells without damage (damage spells show it on every hit)
+    if (!tv && !sp.element && sp.target === 'massAlly' && SPELL_ANIM[e.spell]) {
+      // healing rain and the like: the animation on every own stack
+      for (const v of this.views.values()) if (v.stack.side === e.side && v.stack.count > 0) this.playSpellAnim(e.spell, v.box.x, v.box.y - 60);
+      await this.wait(300);
+    }
     if (tv && !sp.element) {
       const k = SPELL_HIT[e.spell] ?? (sp.target === 'ally' ? 'vfx_hit_holy' : 'vfx_hit_curse');
-      if (this.textures.exists(k)) {
+      if (this.playSpellAnim(e.spell, tv.box.x, tv.box.y - 60)) { /* animated (v0.26) */ }
+      else if (this.textures.exists(k)) {
         const fx = this.add.image(tv.box.x, tv.box.y - 70, k).setDepth(3000);
         fx.setScale(160 / fx.width);
         this.tweens.add({ targets: fx, scale: fx.scale * 1.25, alpha: 0, duration: 600, onComplete: () => fx.destroy() });
@@ -1257,13 +1286,29 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.add({ targets: tx, y: y - 50, alpha: 0, duration: 1100, onComplete: () => tx.destroy() });
   }
 
+  /** Play the animated impact of a spell at x/y (once); false if the spell has none or its sheet is not loaded. */
+  private playSpellAnim(spell: string, x: number, y: number): boolean {
+    const a = SPELL_ANIM[spell];
+    if (!a || !this.textures.exists(a.k)) return false;
+    const key = `${a.k}_play`;
+    if (!this.anims.exists(key)) {
+      const n = ANIM_SHEETS[a.k][2];
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers(a.k, { start: 0, end: n - 1 }), frameRate: 20, repeat: 0 });
+    }
+    const sp = this.add.sprite(x, y, a.k, 0).setDepth(3000).setScale(a.size / 384);
+    sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
+    sp.play(key);
+    return true;
+  }
+
   private async animSpellHit(e: Extract<BattleEvent, { type: 'spellHit' }>): Promise<void> {
     const v = this.views.get(e.uid);
     if (!v) return;
     const sp = SPELLS[e.spell];
     const fxd = ELEMENT_FX[sp.element ?? 'holy'];
     playSfx(this, `sp_${SPELL_SND[e.spell] ?? fxd.snd}_impact`, 0.8);
-    if (this.textures.exists(fxd.hit)) {
+    if (this.playSpellAnim(e.spell, v.box.x, v.box.y - 60)) { /* animated impact (v0.26) */ }
+    else if (this.textures.exists(fxd.hit)) {
       const fx = this.add.image(v.box.x, v.box.y - 70, fxd.hit).setDepth(3000);
       fx.setScale(170 / fx.width);
       this.tweens.add({ targets: fx, scale: fx.scale * 1.3, alpha: 0, duration: 500, onComplete: () => fx.destroy() });
