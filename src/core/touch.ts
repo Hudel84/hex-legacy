@@ -31,6 +31,11 @@ export function onHold(p: Phaser.Input.Pointer, onHoldCb?: () => void): void {
   }, HOLD_MS);
 }
 
+/** True if this touch was used up by a hold (its release must not click; a drag still counts). */
+export function touchHeld(p: Phaser.Input.Pointer): boolean {
+  return p.wasTouch && consumedDown === p.downTime;
+}
+
 /** True if this release should not click (hold or drag). */
 export function touchUsedUp(p: Phaser.Input.Pointer): boolean {
   return p.wasTouch && (consumedDown === p.downTime || moved(p));

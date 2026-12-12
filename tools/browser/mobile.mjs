@@ -1,5 +1,5 @@
 // v0.21 phones: rotate hint (portrait), canvas fits the visible screen (landscape, browser bars), full screen button,
-// touch in battle (tap = preview, tap again = attack, hold = unit card), map (hold on node / drag do not travel).
+// touch in battle (tap = attack since v0.26.3, hold = unit card), map (hold on node / drag do not travel).
 // Usage: node tools/browser/mobile.mjs "http://localhost:4174/?test"  → /tmp/shots/mob_*.png
 import puppeteer from 'puppeteer-core';
 const url = process.argv[2] ?? 'http://localhost:4174/?test';
@@ -58,17 +58,16 @@ console.log('tap node → battle', await ev(() => game.scene.isActive('Battle'))
 await sleep(500);
 await page.screenshot({ path: '/tmp/shots/mob_battle.png' });
 
-// battle: tap enemy once = preview only, again = attack
+// battle (v0.26.3, Ben 11.12.): one tap on an enemy attacks
 const st = await ev(() => { const b = game.scene.getScene('Battle').battle; const a = b.active; const sc = game.scene.getScene('Battle'); const e = b.stacks.find((s) => s.side === 'enemy' && s.count > 0 && sc.actionAt(...window.__stackXY(s.uid))) ?? b.stacks.find((s) => s.side === 'enemy' && s.count > 0); return { active: a.def.id, ranged: !!a.def.ranged, enemy: e.uid, count: e.count, round: b.round }; });
 console.log('active', JSON.stringify(st), 'action at enemy', await ev((u) => { const sc = game.scene.getScene('Battle'); const [x, y] = window.__stackXY(u); const s = sc.battle.stack(u); return JSON.stringify([sc.actionAt(x, y)?.action ?? null, s.pos, sc.battle.active.pos, s.def.wide ?? false]); }, st.enemy));
 const [ex, ey] = await toPage(await ev((u) => window.__stackXY(u), st.enemy));
-await page.touchscreen.tap(ex, ey); await sleep(700);
+await page.touchscreen.tap(ex, ey); await sleep(3500);
 const hint1 = await ev(() => game.scene.getScene('Battle').tapHint?.text);
 const after1 = await ev((u) => ({ count: game.scene.getScene('Battle').battle.stack(u).count, active: game.scene.getScene('Battle').battle.active?.def.id, info: game.scene.getScene('Battle').infoText.text }), st.enemy);
 console.log('after 1st tap', JSON.stringify(after1), 'label', hint1);
 await page.screenshot({ path: '/tmp/shots/mob_battle_tap1.png' });
-await page.touchscreen.tap(ex, ey); await sleep(3500);
-console.log('after 2nd tap: enemy count', st.count, '→', await ev((u) => game.scene.getScene('Battle').battle.stack(u).count, st.enemy));
+console.log('one tap: enemy count', st.count, '→', after1.count, after1.count < st.count ? 'OK' : 'FAIL');
 for (let i = 0; i < 40 && !(await ev(() => game.scene.getScene('Battle')?.inputOpen)); i++) await sleep(500);
 // hold an own stack = unit card
 const own = await ev(() => game.scene.getScene('Battle').battle.stacks.find((s) => s.side === 'player' && s.count > 0).uid);

@@ -178,6 +178,7 @@
   "undead_t3_ghost": {
     "faction": "undead",
     "tier": 3,
+    "sizeScale": 0.88,
     "hp": 20,
     "atk": 8,
     "def": 6,

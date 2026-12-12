@@ -1,5 +1,5 @@
 import { settingsButton, fullscreenButton } from '../ui/settingsButton';
-import { holdInfo, onHold } from '../core/touch';
+import { holdInfo, onHold, touchHeld } from '../core/touch';
 import { openHero } from './HeroScene';
 import { rankFor, fmtMult } from '../run/rating';
 import Phaser from 'phaser';
@@ -494,6 +494,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.POINTER_UP, (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (this.infoOpen?.active) return;
       if (p.rightButtonReleased()) { this.onRightClick(p.worldX, p.worldY); return; }
+      if (touchHeld(p)) return;   // the finger was held (unit card): no attack on release (one-tap attacks, v0.26.3)
       if (over.length === 0) this.onClick(p.worldX, p.worldY, p.wasTouch);
     });
     this.input.keyboard?.on('keydown-ESC', () => {
@@ -1334,7 +1335,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** Play the animated impact of a spell at x/y (once); false if the spell has none or its sheet is not loaded. */
-  private playSpellAnim(spell: string, x: number, y: number): boolean {
+  private playSpellAnim(spell: string, x: number, y: number, mul = 1): boolean {
     const a = SPELL_ANIM[spell];
     if (!a || !this.textures.exists(a.k)) return false;
     const key = `${a.k}_play`;
@@ -1342,19 +1343,47 @@ export class BattleScene extends Phaser.Scene {
       const n = ANIM_SHEETS[a.k][2];
       this.anims.create({ key, frames: this.anims.generateFrameNumbers(a.k, { start: 0, end: n - 1 }), frameRate: 20, repeat: 0 });
     }
-    const sp = this.add.sprite(x, y, a.k, 0).setDepth(3000).setScale(a.size / 384);
+    const sp = this.add.sprite(x, y, a.k, 0).setDepth(3000).setScale(a.size * mul / 384);
     sp.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => sp.destroy());
     sp.play(key);
     return true;
   }
 
-  private async animSpellHit(e: Extract<BattleEvent, { type: 'spellHit' }>): Promise<void> {
+  /**
+   * Area and mass spells (v0.26.3, Ben 11.12.): all hits of one cast at the same time. Area spells show one big
+   * effect on the aimed field, mass spells their effect on every target at once.
+   */
+  private async animSpellHits(hits: Extract<BattleEvent, { type: 'spellHit' }>[], cast: Extract<BattleEvent, { type: 'cast' }>): Promise<void> {
+    const sp = SPELLS[cast.spell];
+    let perTarget = true;
+    if (sp.target === 'area') {
+      const tv = cast.target !== undefined ? this.views.get(cast.target) : undefined;
+      const c = cast.at ? hexCenter(cast.at) : tv ? { x: tv.box.x, y: tv.box.y } : null;
+      if (c) {
+        perTarget = false;
+        const a = SPELL_ANIM[cast.spell];
+        if (!(a && this.textures.exists(a.k) && this.playSpellAnim(cast.spell, c.x, c.y - 50, 1.5))) {
+          const k = ELEMENT_FX[sp.element ?? 'holy'].hit;
+          if (this.textures.exists(k)) {
+            const fx = this.add.image(c.x, c.y - 60, k).setDepth(3000);
+            fx.setScale(330 / fx.width);
+            this.tweens.add({ targets: fx, scale: fx.scale * 1.3, alpha: 0, duration: 600, onComplete: () => fx.destroy() });
+          }
+        }
+      }
+    }
+    await Promise.all(hits.map((h, i) => this.animSpellHit(h, perTarget, i === 0, 0)));
+    await this.wait(380);
+  }
+
+  private async animSpellHit(e: Extract<BattleEvent, { type: 'spellHit' }>, showFx = true, sound = true, pause = 260): Promise<void> {
     const v = this.views.get(e.uid);
     if (!v) return;
     const sp = SPELLS[e.spell];
     const fxd = ELEMENT_FX[sp.element ?? 'holy'];
-    playSfx(this, `sp_${SPELL_SND[e.spell] ?? fxd.snd}_impact`, 0.8);
-    if (this.playSpellAnim(e.spell, v.box.x, v.box.y - 60)) { /* animated impact (v0.26) */ }
+    if (sound) playSfx(this, `sp_${SPELL_SND[e.spell] ?? fxd.snd}_impact`, 0.8);
+    if (!showFx) { /* the group effect is already playing (area spells) */ }
+    else if (this.playSpellAnim(e.spell, v.box.x, v.box.y - 60)) { /* animated impact (v0.26) */ }
     else if (this.textures.exists(fxd.hit)) {
       const fx = this.add.image(v.box.x, v.box.y - 70, fxd.hit).setDepth(3000);
       fx.setScale(170 / fx.width);
@@ -1366,7 +1395,7 @@ export class BattleScene extends Phaser.Scene {
     if (e.kills > 0) this.floatText(e.uid, `☠ ${e.kills}`, '#ffffff', -40, 120);
     this.setCount(e.uid, e.left);
     this.log(t('battle.log.spellHit', { spell: spellName(e.spell), b: unitName(v.stack.def), dmg: e.damage, kills: e.kills }));
-    await this.wait(260);
+    if (pause > 0) await this.wait(pause);
   }
 
   // ---------- input ----------
@@ -1590,8 +1619,10 @@ export class BattleScene extends Phaser.Scene {
     }
     const a = this.actionAt(x, y);
     if (a) {
-      // moving needs one tap; attacks, shots and abilities show the damage preview first
-      if (a.action.type !== 'move' && this.needsSecondTap(touch, JSON.stringify(a.action), x, y)) return;
+      // moving, attacking and shooting need one tap (v0.26.3, Ben 11.12.; the preview shows while the finger is down,
+      // and dragging from the own stack onto an enemy attacks from the side nearest to where the finger is lifted);
+      // abilities still show the preview first
+      if (a.action.type === 'ability' && this.needsSecondTap(touch, JSON.stringify(a.action), x, y)) return;
       this.touchPending = '';
       this.hideTapHint();
       void this.playerAction(a.action);
@@ -1657,9 +1688,25 @@ export class BattleScene extends Phaser.Scene {
 
   private async play(events: BattleEvent[]): Promise<void> {
     let spell: string | null = null;   // statuses after a cast come from that spell
-    for (const e of events) {
+    let lastCast: Extract<BattleEvent, { type: 'cast' }> | null = null;
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i];
+      // area/mass spell: gather every hit of this cast (with the deaths between them) and show them at once
+      if (e.type === 'spellHit' && lastCast && lastCast.spell === e.spell && ['area', 'massEnemy'].includes(SPELLS[e.spell]?.target)) {
+        let j = i;
+        while (j < events.length && ((events[j].type === 'spellHit' && (events[j] as { spell: string }).spell === e.spell) || events[j].type === 'death' || events[j].type === 'ward')) j++;
+        const run = events.slice(i, j);
+        const hits = run.filter((x): x is Extract<BattleEvent, { type: 'spellHit' }> => x.type === 'spellHit');
+        if (hits.length > 1) {
+          await this.animSpellHits(hits, lastCast);
+          for (const x of run) if (x.type === 'ward') this.floatText(x.uid, t('battle.absorbed', { n: x.absorbed }), '#9fe0ff', -100), this.refreshStatus(x.uid);
+          await Promise.all(run.filter((x): x is Extract<BattleEvent, { type: 'death' }> => x.type === 'death').map((x) => this.animDeath(x.uid)));
+          i = j - 1;
+          continue;
+        }
+      }
       switch (e.type) {
-        case 'cast': spell = e.spell; await this.animCast(e); break;
+        case 'cast': spell = e.spell; lastCast = e; await this.animCast(e); break;
         case 'useItem': spell = e.item; await this.animItem(e); break;
         case 'spellHit': await this.animSpellHit(e); break;
         case 'resist':
