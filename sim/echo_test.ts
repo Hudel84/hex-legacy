@@ -3,10 +3,10 @@
 import { Battle } from '../src/battle/engine';
 import { newRun, setRun, run, advanceAct } from '../src/run/state';
 import { buildEnemy, battleConfig } from '../src/run/encounters';
-import { SPELLS, SCHOOLS } from '../src/battle/spells';
+import { SPELLS, SCHOOLS, noTarget } from '../src/battle/spells';
 
 // knowledge 1 (10 mana) in some battles: the echo must also work when the cast used up the last mana
-let casts = 0, echoes = 0, sameTarget = 0, errors = 0, done = 0, areaEchoes = 0, areaSplash = 0;
+let casts = 0, echoes = 0, sameTarget = 0, errors = 0, done = 0, areaEchoes = 0, areaSplash = 0, massEchoes = 0;
 const ids = Object.keys(SPELLS);
 for (let seed = 1; seed <= 6; seed++) {
   setRun(newRun('elf_hero_druid', 900 + seed, 0));
@@ -37,8 +37,8 @@ for (let seed = 1; seed <= 6; seed++) {
             const after = ev.slice(ev.indexOf(ec as never) + 1).filter((e) => e.type === 'spellHit' || e.type === 'status');
             if (new Set(after.map((e) => (e as { uid: number }).uid)).size > 1) areaSplash++;
           }
-          if (ec) { echoes++; if (ec.target === cs[0].target) sameTarget++; if (ec.target === undefined) throw new Error('echo without target'); }
-          if (cs.length && SPELLS[(ev[0] as { spell: string }).spell]?.target.startsWith('mass') && ec) throw new Error('echo on a mass spell');
+          if (ec && noTarget(SPELLS[(ev[0] as { spell: string }).spell]?.target ?? '')) massEchoes++;   // v0.26.2: mass spells echo without target
+          else if (ec) { echoes++; if (ec.target === cs[0].target) sameTarget++; if (ec.target === undefined) throw new Error('echo without target'); }
           if (b.winner) break;
           b.act(b.decide());
         }
@@ -47,4 +47,4 @@ for (let seed = 1; seed <= 6; seed++) {
     }
   }
 }
-console.log(`battles ${done}, errors ${errors}, casts ${casts}, echoes ${echoes} (same target as the first: ${sameTarget}), area echoes ${areaEchoes} (with splash: ${areaSplash})`);
+console.log(`battles ${done}, errors ${errors}, casts ${casts}, echoes ${echoes} (same target as the first: ${sameTarget}), area echoes ${areaEchoes} (with splash: ${areaSplash}), mass echoes ${massEchoes}`);

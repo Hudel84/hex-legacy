@@ -46,7 +46,7 @@ export interface BaseMods {
   bossRage: number;     // 1 = boss skills that work every second round work every round (ascension 5)
   // ---- hero talent themes (v0.16, GDD 17.5) ----
   moraleDmg: number;    // extra damage during a morale bonus turn
-  decay: number;        // Death and Decay: damage to every enemy at round start (x (1.6 + 0.6 ATK + power))
+  decay: number;        // Death and Decay: damage to every enemy at round start (x (4 + 1.1 ATK + 2 power))
   decayWeak: number;    // ... also -ATK (value) for 2 turns
   decayArmor: number;   // ... also -DEF (value) for 2 turns
   decaySlow: number;    // ... also slows (1 = yes)

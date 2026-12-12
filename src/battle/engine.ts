@@ -99,6 +99,8 @@ export const isBoss = (d: UnitDef): boolean => d.id.startsWith('boss_');
 export const BOSS_IMMUNE = new Set<StatusId>(['stun', 'fear', 'root', 'confused', 'taunt']);
 
 /** Harmful statuses that holy heal can remove. */
+/** Strength of the second cast from the echo talent (v0.26.2, Ben 11.12.: every spell twice, the second at 50 %). */
+export const ECHO_POWER = 0.5;
 const NEGATIVE = new Set<StatusId>(['poison', 'atkDown', 'defDown', 'slow', 'fear', 'root', 'burn', 'confused', 'taunt']);
 
 /** Taunting tank abilities (v0.26, Ben 07.12.: tank abilities reworked): radius around the tank and turns of the taunt. */
@@ -701,7 +703,8 @@ export class Battle {
     }
     if (m.decay > 0) {
       const foes = this.foesOf(side);
-      const dmg = Math.max(1, Math.round(m.decay * (1.6 + 0.6 * hero.atk + 1 * (hero.power ?? 0))));
+      // v0.26.2 (Ben 11.12.): more base damage and better scaling (was 1.6 + 0.6 ATK + 1 power)
+      const dmg = Math.max(1, Math.round(m.decay * (4 + 1.1 * hero.atk + 2 * (hero.power ?? 0))));
       if (foes.length) skill('decay');
       for (const e of foes) {
         const d = Math.max(1, Math.round(dmg * (1 - this.sm(e).taken)));
@@ -732,7 +735,8 @@ export class Battle {
     const targets = this.foesOf(side).sort((a, b) => this.power(b) - this.power(a)).slice(0, 1 + m.hellTargets);
     if (!targets.length) return;
     ev.push({ type: 'skill', side, name: 'skill.hellfire' });
-    const base = m.hellfire * (4 + 1.3 * hero.atk + 2 * (hero.power ?? 0));
+    // v0.26.2 (Ben 11.12.): more base damage and better scaling (was 4 + 1.3 ATK + 2 power)
+    const base = m.hellfire * (9 + 2.4 * hero.atk + 3.5 * (hero.power ?? 0));
     for (const t of targets) {
       if (t.count <= 0) continue;
       const crit = m.hellCrit > 0 && this.random() < m.hellCrit;
@@ -1386,6 +1390,9 @@ export class Battle {
     const m = this.mods[side];
     if (sp.target === 'ally') return m[`${sp.school}MassAlly`] > 0;
     if (sp.target === 'enemy' || sp.target === 'area') return m[`${sp.school}MassEnemy`] > 0;
+    // v0.26.2 (Ben 11.12.): mass spells are cast twice as well (the second time with half the effect, like every echo)
+    if (sp.target === 'massAlly') return m[`${sp.school}MassAlly`] > 0;
+    if (sp.target === 'massEnemy') return m[`${sp.school}MassEnemy`] > 0;
     return false;
   }
   castsWithoutTarget(side: Side, id: string): boolean { return noTarget(SPELLS[id]?.target ?? ''); }
@@ -1443,7 +1450,11 @@ export class Battle {
     const ev: BattleEvent[] = [{ type: 'cast', side, spell: id, target, at, mana: this.mana[side] }];
     const first = this.spellEffect(side, id, target, this.spellLevel(side, id), false, at);
     ev.push(...first);
-    if (this.echoFor(side, id)) {
+    if (this.echoFor(side, id) && noTarget(SPELLS[id].target)) {
+      // mass spells: the whole effect once more at ECHO_POWER
+      ev.push({ type: 'cast', side, spell: id, mana: this.mana[side], echo: true });
+      ev.push(...this.spellEffect(side, id, undefined, this.spellLevel(side, id), false, undefined, ECHO_POWER));
+    } else if (this.echoFor(side, id)) {
       // echo: once more on a random valid target, another one than the first if possible;
       // area spells (v0.26, Ben 07.12.) prefer a stack the first cast did not hit and splash around it again
       const isArea = SPELLS[id].target === 'area';
@@ -1455,7 +1466,7 @@ export class Battle {
         const u = from[Math.floor(this.random() * from.length)];
         ev.push({ type: 'cast', side, spell: id, target: u, mana: this.mana[side], echo: true });
         // chains do not jump again; area spells hit the new target and every enemy next to it
-        ev.push(...this.spellEffect(side, id, u, this.spellLevel(side, id), !isArea));
+        ev.push(...this.spellEffect(side, id, u, this.spellLevel(side, id), !isArea, undefined, ECHO_POWER));
       }
     }
     this.checkEnd(ev);
@@ -1463,8 +1474,10 @@ export class Battle {
   }
 
   /** The effect of a spell at a given level (used by casting and by scrolls). */
-  private spellEffect(side: Side, id: string, target: number | undefined, lvl: number, single = false, at?: Hex): BattleEvent[] {
+  private spellEffect(side: Side, id: string, target: number | undefined, lvl: number, single = false, at?: Hex, scale = 1): BattleEvent[] {
     const n = spellNumbers(id, this.spellPower(side), lvl);
+    // echo casts (scale < 1): amounts (damage, healing, buff/debuff strength) shrink, durations stay
+    if (scale !== 1) for (const k of ['n', 'b'] as const) if (n[k] !== undefined) n[k] = Math.max(1, Math.round(n[k] * scale));
     const ev: BattleEvent[] = [];
     const t = target !== undefined ? this.stack(target) : undefined;
     // area spells: aimed at a hex (everything on it and next to it), at a stack (it and every enemy next to it),
@@ -1631,9 +1644,10 @@ export class Battle {
       const echo = this.echoFor(side, slot.id);
       const cands = noTarget(sp.target) ? [targets[0]] : targets;
       for (const uid of cands) {
-        // echo talent: plus the average of a random second target
-        const rest = echo ? targets.filter((u) => u !== uid) : [];
-        const sc = score(uid) + (rest.length ? rest.reduce((a, u) => a + score(u), 0) / rest.length : 0);
+        // echo talent: plus half the average of a random second target (mass spells: half of the whole effect again)
+        const rest = echo && !noTarget(sp.target) ? targets.filter((u) => u !== uid) : [];
+        const sc = score(uid) * (echo && noTarget(sp.target) ? 1 + ECHO_POWER : 1)
+          + (rest.length ? ECHO_POWER * rest.reduce((a, u) => a + score(u), 0) / rest.length : 0);
         if (!best || sc > best.score) best = { id: slot.id, target: noTarget(sp.target) ? undefined : uid, score: sc };
       }
     }
