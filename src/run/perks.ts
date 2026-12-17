@@ -179,6 +179,33 @@ export const PERKS: PerkDef[] = [
   A('shadowMirror', 'cursed_shadow_mirror', 'rare', { cursed: true, mods: { counters: 2, speed: -1 } }),
   A('poisonRose', 'cursed_poison_rose', 'rare', { cursed: true, mods: { poison: 0.3, ini: -1 } }),
   A('thornBook', 'cursed_thorn_book', 'rare', { cursed: true, mods: { spellDmg: 0.45, hp: -0.1 } }),
+  // ---- v0.27: more artifacts ----
+  A('sunstone', 'sunstone', 'rare', { mods: { dmg: 0.08, undeadDmg: 0.15 } }),
+  A('earthHeart', 'earth_heart_geode', 'common', { mods: { hp: 0.08 } }),
+  A('griffinFeather', 'griffin_feather', 'common', { mods: { ini: 1, firstStrike: 0.1 } }),
+  A('unicornHorn', 'unicorn_horn', 'rare', { mods: { regen: 0.04, taken: 0.05 } }),
+  A('meteorite', 'meteorite', 'rare', { once: { power: 1 }, mods: { spellDmg: 0.15 } }),
+  A('salamanderScale', 'salamander_scale', 'common', { mods: { burn: 0.1 } }),
+  A('ancientBanner', 'ancient_banner', 'common', { mods: { morale: 0.08 } }),
+  A('goldenApple', 'golden_apple', 'rare', { mods: { hp: 0.1, regen: 0.02 } }),
+  A('moonwellVial', 'elf_moonwell_vial', 'rare', { faction: 'elf', mods: { mana: 8, regen: 0.03 } }),
+  A('royalSeal', 'human_royal_seal', 'common', { faction: 'human', once: { lead: 15, atk: 1 } }),
+  A('bearTotem', 'bear_totem', 'common', { faction: 'orc', mods: { hp: 0.08, melee: 0.05 } }),
+  // special artifacts: they change how a battle goes (battle/engine.ts artifactRound and friends)
+  A('fogJar', 'cloud_jar', 'rare', { mods: { fogRanged: 1 } }),
+  A('silverBlindfold', 'silver_blindfold', 'rare', { mods: { ambush: 1 } }),
+  A('frozenWatch', 'frozen_watch', 'common', { mods: { stopClock: 4 } }),
+  A('basiliskEye', 'basilisk_eye', 'rare', { mods: { petrify: 1 } }),
+  A('phoenixUrn', 'phoenix_urn', 'legendary', { mods: { phoenix: 0.4 } }),
+  A('bronzeCatapult', 'bronze_catapult', 'rare', { mods: { catapult: 0.05 } }),
+  A('crystalDie', 'crystal_die', 'rare', { mods: { firstCrit: 1 } }),
+  A('tideStone', 'tide_stone', 'common', { mods: { cleanse: 1 } }),
+  A('goldenLock', 'golden_lock', 'rare', { mods: { silence: 2 } }),
+  A('towerToken', 'tower_token', 'legendary', { mods: { steadyAim: 1 } }),
+  // cursed
+  A('twoFacedCoin', 'two_faced_coin', 'rare', { cursed: true, mods: { dmg: 0.3, taken: -0.15 } }),
+  A('chainedBox', 'cursed_chained_box', 'rare', { cursed: true, run: { artifact: 0.5 }, mods: { hp: -0.08 } }),
+  A('skullGoblet', 'cursed_skull_goblet', 'rare', { cursed: true, mods: { lifesteal: 0.3, ini: -1 } }),
   // ---- legendary boss relics (one of three after a boss: its own relic and two others) ----
   A('kingsSignet', 'golden_king_piece', 'legendary', { boss: 'boss_act1_bandit_king', run: { gold: 0.35 }, mods: { traps: 1, firstStrike: 0.15 } }),
   A('mandrakeHeart', 'mandrake_root', 'legendary', { boss: 'boss_extra_corrupted_treant', mods: { entangle: 1, regen: 0.05 } }),
@@ -258,7 +285,8 @@ export function effectParts(p: PerkDef): { key: string; v: number }[] {
   for (const [k, v] of Object.entries(p.mods ?? {}) as [string, number][]) {
     if (!v) continue;
     const flat = ['ini', 'speed', 'shots', 'counters', 'startShield', 'cooldown', 'round1Ini', 'mana', 'frost', 'markShots', 'furyMax', 'traps', 'entangle', 'raise', 'chill', 'imps', 'decayWeak', 'decayArmor', 'decaySlow', 'hellTargets', 'summonTier',
-      'summonTwice', 'autoHeal', 'extraCast', 'trapPoison', 'trapSlow', 'trapStun'].includes(k) || /(Free|MassAlly|MassEnemy)$/.test(k);
+      'summonTwice', 'autoHeal', 'extraCast', 'trapPoison', 'trapSlow', 'trapStun',
+      'fogRanged', 'ambush', 'stopClock', 'petrify', 'firstCrit', 'cleanse', 'silence', 'steadyAim'].includes(k) || /(Free|MassAlly|MassEnemy)$/.test(k);
     out.push({ key: `eff.${k}`, v: flat ? v : pct(v) });
   }
   for (const [k, v] of Object.entries(p.run ?? {})) if (v) out.push({ key: `eff.run_${k}`, v: ['draft', 'leadWin', 'goldWin', 'itemRare'].includes(k) ? v : pct(v) });
