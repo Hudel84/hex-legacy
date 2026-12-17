@@ -10,6 +10,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('error', (e) => { errors.push('CRASH ' + e.message); });
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('response', (r) => { if (r.status() >= 400) errors.push(`HTTP ${r.status()} ${r.url()}`); });
 await page.goto(url, { waitUntil: 'load' });
 await new Promise((r) => setTimeout(r, 3000));
 await page.evaluate(() => { localStorage.clear(); game.scene.getScene('Title').scene.start('HeroSelect'); });
@@ -85,13 +86,20 @@ while (Date.now() - t0 < LIMIT) {
         if (sc.kind === 'shop') { sc.gearShop(); sc.magicShop(); sc.training(); }
         sc.leave(); return `node ${sc.kind}`;
       }
-      if (key === 'RunEnd') return `END won=${sc.won}`;
+      if (key === 'Talent') {
+        // start talent and level-ups: take the first card
+        if (sc.busy) return 'talent-wait';
+        const c = sc.children.list.find((o) => o.input && o.input.enabled && o.listenerCount('pointerup') > 0 && o.y > 400);
+        if (!c) return 'talent-none';
+        c.emit('pointerdown', { x: c.x, y: c.y }); c.emit('pointerup', { x: c.x, y: c.y }); return 'talent';
+      }
+      if (key === 'RunEnd') return `END won=${sc.won}${sc.demo ? ' demo' : ''}`;
       return `other ${key} ` + game.scene.scenes.filter((s) => s.sys.settings.status > 0).map((s) => s.scene.key + ':' + s.sys.settings.status).join(',');
     } catch (e) { return 'ERR ' + e.message; }
   })]);
   if (res === 'EVAL-TIMEOUT') { log.push('EVAL-TIMEOUT (page hung?) ' + JSON.stringify(await page.metrics().catch(() => ({})))); break; }
   if (res !== last && !['battle', 'map-busy', 'battle-wait', 'reward-wait', 'node-wait', 'act-wait'].includes(res) && !res.startsWith('other')) log.push(Math.round((Date.now() - t0) / 1000) + 's ' + res.replace(/ army=.*/, ''));
-  last = res;
+  last = res; if (process.env.DBG) console.log(res);
   if (res.startsWith('END') || res.startsWith('ERR')) break;
 }
 console.log(log.join('\n'));

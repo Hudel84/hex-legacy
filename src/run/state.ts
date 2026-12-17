@@ -1,4 +1,5 @@
 // Run state: everything about the current run, saved to localStorage after every node.
+import { storeKey } from '../core/demo';
 import { ASC, ascOf } from './ascension';
 import { UNITS, ELEMENTAL_OF, summonDef } from '../data/units';
 import type { UnitDef } from '../battle/types';
@@ -74,7 +75,7 @@ export interface RunState {
   pendingUps?: string[];
 }
 
-const KEY = 'hexlegacy.run.v1';
+const KEY = storeKey('hexlegacy.run.v1');
 export const ACT1_BIOMES = ['meadows', 'autumn_forest', 'rocky_coast'];
 export const ACT_BIOMES: Record<number, string[]> = {
   1: ACT1_BIOMES, 2: ['swamp_ruins', 'graveyard', 'snowy_pass'], 3: ['volcanic', 'crystal_cavern', 'demon_wasteland'],

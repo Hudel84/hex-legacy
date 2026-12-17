@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:demo": "tsc --noEmit && VITE_DEMO=1 vite build --outDir dist-demo && tsx tools/demo_prune.ts dist-demo",
     "preview": "vite preview",
     "shot": "node tools/screenshot.mjs"
   },

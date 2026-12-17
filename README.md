@@ -30,6 +30,8 @@ Free, non-commercial fan project by Ben. Code by Claude (Anthropic).
 npm install
 npm run dev      # local dev server
 npm run build    # production build into dist/
+npm run build:demo  # demo build into dist-demo/: act 1 only, humans and undead, own save slots,
+                    # without the art and sound the demo never shows (tools/demo_prune.ts, settings in src/core/demo.ts)
 ```
 Every push to `main` is deployed to GitHub Pages by `.github/workflows/deploy.yml`.
 
