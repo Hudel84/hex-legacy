@@ -111,7 +111,7 @@ const START_ROWS: Record<number, number[]> = { 1: [3], 2: [2, 4], 3: [1, 3, 5], 
  * can be walled in by two own stacks and never be reached. An edge hex has 4-5 neighbours, two blockers are not enough. */
 export const CORNERS: Hex[] = [{ col: 0, row: 0 }, { col: 0, row: ROWS - 1 }, { col: COLS - 1, row: 0 }, { col: COLS - 1, row: ROWS - 1 }];
 
-interface StrikeOpts { mult?: number; ignoreDefend?: boolean; noLifesteal?: boolean; kind?: 'normal' | 'counter' | 'first' | 'area'; noCrit?: boolean }
+interface StrikeOpts { mult?: number; ignoreDefend?: boolean; noLifesteal?: boolean; kind?: 'normal' | 'counter' | 'first' | 'area'; noCrit?: boolean; noReduction?: boolean }
 
 export class Battle {
   stacks: Stack[] = [];
@@ -137,6 +137,10 @@ export class Battle {
   /** Stacks that ran away (treasure goblins). */
   fled = new Set<number>();
   private lastAbsorb = 0;
+  /** Artifact Phoenix Urn: already used in this battle. */
+  private phoenixUsed: Record<Side, boolean> = { player: false, enemy: false };
+  /** Damage of the last strike before the target's damage reduction (DEF above ATK, "damage taken", resistances, divine shield). */
+  private lastPreReduction = 0;
   private unitMods = new Map<number, SideMods>();
   private queue: number[] = [];
   private waitQueue: number[] = [];
@@ -371,7 +375,9 @@ export class Battle {
   }
 
   canShoot(s: Stack): boolean {
-    return !!s.def.ranged && s.shots > 0 && this.adjacentEnemies(s).filter((e) => this.targetable(e)).length === 0;
+    if (!s.def.ranged || s.shots <= 0) return false;
+    if (this.round <= 1 && this.mods[foeSide(s.side)].fogRanged > 0) return false;   // artifact Jar of Fog
+    return this.mods[s.side].steadyAim > 0 || this.adjacentEnemies(s).filter((e) => this.targetable(e)).length === 0;
   }
 
   /** Hexes from which `s` can melee `target` (its own hex or a reachable neighbour of the target). */
@@ -402,17 +408,21 @@ export class Battle {
 
   /** Multiplier without the random roll. */
   private multiplier(att: Stack, def: Stack, ranged: boolean, at: Hex, o: StrikeOpts = {}): number {
-    let m = 1 + 0.05 * (this.effAtk(att, at) - this.effDef(def, att, ranged, o.ignoreDefend));
+    // noReduction: the damage before the target's reduction (v0.27: reflected damage is based on it).
+    // A DEF higher than the attacker's ATK, "damage taken" and the target's resistances do not count then.
+    const nr = !!o.noReduction;
+    const diff = this.effAtk(att, at) - this.effDef(def, att, ranged, o.ignoreDefend);
+    let m = 1 + 0.05 * (nr ? Math.max(0, diff) : diff);
     m = Math.min(4, Math.max(0.5, m));
     if (this.has(att, 'holyBane') && (def.def.undead || def.def.faction === 'demon')) m *= 1.3;
-    if (this.has(def, 'ethereal')) m *= 0.5;
-    if (this.has(def, 'antiMounted') && att.def.mounted) m *= 0.6;
+    if (!nr && this.has(def, 'ethereal')) m *= 0.5;
+    if (!nr && this.has(def, 'antiMounted') && att.def.mounted) m *= 0.6;
     if (this.has(att, 'rage') && att.topHp < att.def.hp / 2 && att.count === 1) m *= 1.5;
     if (!ranged && att.def.ranged && o.kind !== 'area' && !this.has(att, 'meleeArcher')) m *= 0.5;   // shooters are weak in melee
-    if (this.has(def, 'barkskin')) m *= 0.85;
-    if (ranged && this.has(def, 'rangedResist')) m *= 0.6;
+    if (!nr && this.has(def, 'barkskin')) m *= 0.85;
+    if (!nr && ranged && this.has(def, 'rangedResist')) m *= 0.6;
     if (ranged && this.hasStatus(def, 'marked')) m *= 1.25;
-    if (this.has(def, 'lastStand') && def.count * 2 < def.startCount) m *= 0.7;
+    if (!nr && this.has(def, 'lastStand') && def.count * 2 < def.startCount) m *= 0.7;
     if (this.has(att, 'charge') && att.attacks === 0 && o.kind !== 'counter') m *= 1.3;
     if (ranged && this.has(att, 'heavyAxes') && this.sdist(att, def, at) <= 3) m *= 1.25;
     const am = this.sm(att), dm = this.sm(def);
@@ -424,7 +434,7 @@ export class Battle {
     bonus += (this.status(att, 'bless') + this.status(att, 'frenzy')) / 100;
     if (this.hasStatus(def, 'frenzy')) m *= 1.2;
     if (def.count * 2 < def.startCount) bonus += am.executioner;
-    m *= Math.max(0.1, 1 + bonus) * (1 - dm.taken);
+    m *= Math.max(0.1, 1 + bonus) * (nr ? 1 : 1 - Math.max(0, dm.taken)) * (dm.taken < 0 ? 1 - dm.taken : 1);
     return m * (o.mult ?? 1);
   }
 
@@ -505,9 +515,17 @@ export class Battle {
 
   private strike(att: Stack, def: Stack, ranged: boolean, o: StrikeOpts = {}): BattleEvent[] {
     const am = this.sm(att);
-    const crit = !o.noCrit && this.random() < this.critChance(att);
+    // artifact Crystal Die: the first attack of every stack is critical (also abilities that normally cannot be)
+    const crit = (am.firstCrit > 0 && att.attacks === 0 && o.kind !== 'counter') || (!o.noCrit && this.random() < this.critChance(att));
     const bonus = o.kind !== 'counter' && att.bonusTurn && this.activeUid === att.uid ? 1 + am.moraleDmg : 1;
-    const raw = Math.round(this.roll(att, def, ranged, o) * (crit ? this.critMult(att) : 1) * bonus);
+    const rolled = this.roll(att, def, ranged, o);
+    const raw = Math.round(rolled * (crit ? this.critMult(att) : 1) * bonus);
+    {   // the same hit without the target's damage reduction; overkill does not count (capped at its hit points before the hit)
+      const mm = this.multiplier(att, def, ranged, att.pos, o);
+      const ratio = mm > 0 ? this.multiplier(att, def, ranged, att.pos, { ...o, noReduction: true }) / mm : 1;
+      const hpBefore = (def.count - 1) * def.def.hp + def.topHp;
+      this.lastPreReduction = Math.round(Math.min(raw, hpBefore) * ratio);
+    }
     if (o.kind !== 'counter') att.attacks++;
     const kills = this.damage(def, raw);
     const dmg = raw - this.lastAbsorb;
@@ -546,14 +564,14 @@ export class Battle {
       ev.push(...this.strike(t, s, false, { mult: 0.5, kind: 'first' }));
       if (s.count <= 0) return ev;
     }
-    const before = this.hpTotal(t);
     ev.push(...this.strike(s, t, false, o));
+    const preReduction = this.lastPreReduction;
     // tank upgrade Challenge (v0.26): whoever attacks it in melee has to keep fighting it
     if (this.has(t, 'challenger') && t.count > 0 && s.count > 0) this.addStatus(s, 'taunt', TAUNT.turns, t.uid, ev);
     const thorns = this.sm(t).thorns + this.status(t, 'thornskin') / 100;
     if (thorns > 0 && s.count > 0) {
-      const dealt = before - this.hpTotal(t);
-      const back = Math.max(1, Math.round(dealt * thorns));
+      // v0.27: reflected damage is based on the hit before the target's damage reduction
+      const back = Math.max(1, Math.round(preReduction * thorns));
       const kills = this.damage(s, back);
       this.wardEvent(s, ev);
       ev.push({ type: 'dot', uid: s.uid, damage: back - this.lastAbsorb, kills, left: s.count, source: 'thorns' });
@@ -561,6 +579,7 @@ export class Battle {
     }
     const maxCounters = 1 + this.sm(t).counters;
     if (allowCounter && t.count > 0 && !this.hasStatus(t, 'confused') && (t.counters < maxCounters || this.has(t, 'unlimitedRetaliation')) && !this.has(s, 'noRetaliation') && !this.has(s, 'bladeDance') && !this.has(s, 'charm')
+      && !(this.round <= 1 && this.mods[s.side].ambush > 0)
       && !(this.has(s, 'skirmish') && this.iniOf(t) < this.iniOf(s))) {
       t.counters++;
       t.retaliated = t.counters >= maxCounters;
@@ -575,7 +594,7 @@ export class Battle {
   iniOf(s: Stack): number {
     const h = this.tempoOf(s.statuses.find((x) => x.id === 'haste'));
     const sl = this.tempoOf(s.statuses.find((x) => x.id === 'slow'));
-    return s.def.ini + h.i - sl.i + (this.round <= 1 ? this.sm(s).round1Ini : 0);
+    return s.def.ini + h.i - sl.i + (this.round <= 1 ? this.sm(s).round1Ini - this.mods[foeSide(s.side)].stopClock : 0);
   }
 
   private initiativeOrder(): number[] {
@@ -797,7 +816,48 @@ export class Battle {
       const t = list[Math.floor(this.random() * list.length)];
       if (t) { skill('eruption'); this.addStatus(t, 'burn', 2, Math.max(1, Math.round(this.hpTotal(t) * m.eruption)), ev, true); }
     }
+    this.artifactRound(side, ev);
   }
+
+  /** Round-start effects of the special artifacts (v0.27). */
+  private artifactRound(side: Side, ev: BattleEvent[]): void {
+    const m = this.mods[side];
+    const r = this.round;
+    const skill = (name: string) => ev.push({ type: 'skill', side, name: `skill.${name}` });
+    const foes = () => this.foesOf(side);
+    const strongest = (list: Stack[]) => list.slice().sort((a, b) => this.power(b) - this.power(a))[0];
+    if (r === 1 && m.fogRanged > 0 && foes().some((e) => e.def.ranged)) skill('fog');
+    if (r === 1 && m.ambush > 0) skill('ambush');
+    if (r === 1 && m.silence > 0 && foes().some((x) => this.ability(x))) skill('silence');
+    if (r === 1 && m.petrify > 0) {
+      const t = strongest(foes().filter((e) => !this.immune(e, 'stun')));
+      if (t) { skill('petrify'); this.addStatus(t, 'stun', 1, 1, ev, true); }
+    }
+    if (r >= 2 && m.catapult > 0) {
+      const t = strongest(foes());
+      if (t) { skill('catapult'); this.hurt(t, Math.max(1, Math.round(this.hpTotal(t) * m.catapult)), ev, 'skill'); }
+    }
+    if (m.cleanse > 0 && r % 2 === 0) {
+      const list = this.alive.filter((a) => a.side === side && a.statuses.some((x) => NEGATIVE.has(x.id)));
+      if (list.length) { skill('cleanse'); for (const a of list) this.cleanse(a, ev); }
+    }
+    if (m.phoenix > 0 && !this.phoenixUsed[side]) {
+      const fallen = this.stacks.find((x) => x.side === side && x.count <= 0 && x.summonRounds === undefined && !this.fled.has(x.uid));
+      if (fallen) {
+        const at = this.fits(fallen, fallen.pos) ? fallen.pos
+          : allHexes().filter((h) => this.fits(fallen, h) && !this.traps.has(key(h))).sort((a, b) => distance(a, fallen.pos) - distance(b, fallen.pos))[0];
+        if (at) {
+          this.phoenixUsed[side] = true;
+          fallen.pos = at;
+          fallen.statuses = [];
+          fallen.count = Math.max(1, Math.round(fallen.startCount * m.phoenix));
+          fallen.topHp = fallen.def.hp;
+          skill('phoenix');
+          if (!this.queue.includes(fallen.uid)) this.queue.push(fallen.uid);
+          ev.push({ type: 'summon', uid: fallen.uid });
+        }
+      }
+    }  }
 
   /** Bosses do something extra at the start of every round (GDD: boss mechanics). */
   private bossSkill(s: Stack, ev: BattleEvent[]): void {
@@ -1070,6 +1130,10 @@ export class Battle {
   /** Targets the active ability of `s` may use right now (uids); [s.uid] for self abilities; [] = not usable. */
   abilityTargets(s: Stack): number[] {
     const list = this.abilityTargetsAll(s);
+    // artifact Golden Lock: enemy abilities are sealed in the first rounds
+    if (this.round <= this.mods[foeSide(s.side)].silence) return [];
+    // artifact Jar of Fog: blinded shooters cannot use their enemy-targeted abilities in round 1 either
+    if (s.def.ranged && this.round <= 1 && this.mods[foeSide(s.side)].fogRanged > 0 && this.ability(s)?.target === 'enemy') return [];
     // taunted: enemy-targeted abilities only on the taunter (if it can be reached at all)
     if (this.ability(s)?.target === 'enemy' && this.tauntedBy(s)) return list.filter((u) => this.mayAttack(s, this.stack(u)));
     return list;
@@ -2025,3 +2089,5 @@ export class Battle {
     return out;
   }
 }
+
+function foeSide(side: Side): Side { return side === 'player' ? 'enemy' : 'player'; }

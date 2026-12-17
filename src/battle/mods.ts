@@ -44,6 +44,17 @@ export interface BaseMods {
   eruption: number;     // every round one enemy stack burns for this share of its hit points
   imps: number;         // 1 = every third round imps come through a portal
   bossRage: number;     // 1 = boss skills that work every second round work every round (ascension 5)
+  // ---- special artifacts (v0.27): they change the course of a battle ----
+  fogRanged: number;    // 1 = enemy shooters cannot shoot in round 1
+  ambush: number;       // 1 = enemies cannot retaliate in round 1
+  stopClock: number;    // enemies have this much less initiative in round 1
+  petrify: number;      // 1 = at the start of the battle the strongest enemy stack is stunned (bosses immune)
+  phoenix: number;      // the first own stack that falls returns next round with this share of its starting size (once a battle)
+  catapult: number;     // from round 2: every round the strongest enemy stack loses this share of its hit points
+  firstCrit: number;    // 1 = the first attack of every own stack is a critical hit
+  cleanse: number;      // 1 = every second round own stacks lose all harmful effects
+  silence: number;      // enemy stacks cannot use their active abilities in the first rounds (this many)
+  steadyAim: number;    // 1 = own shooters can shoot even with an enemy next to them
   // ---- hero talent themes (v0.16, GDD 17.5) ----
   moraleDmg: number;    // extra damage during a morale bonus turn
   decay: number;        // Death and Decay: damage to every enemy at round start (x (4 + 1.1 ATK + 2 power))
@@ -80,6 +91,7 @@ const BASE_ZERO: BaseMods = {
   vsBig: 0, executioner: 0, thorns: 0, crit: 0, critDmg: 0, morale: 0, undeadDmg: 0, spellDmg: 0, mana: 0,
   burn: 0, frost: 0, markShots: 0, furyMax: 0, pierceDef: 0,
   traps: 0, entangle: 0, breath: 0, regrow: 0, raise: 0, chill: 0, eruption: 0, imps: 0, bossRage: 0,
+  fogRanged: 0, ambush: 0, stopClock: 0, petrify: 0, phoenix: 0, catapult: 0, firstCrit: 0, cleanse: 0, silence: 0, steadyAim: 0,
   moraleDmg: 0, decay: 0, decayWeak: 0, decayArmor: 0, decaySlow: 0, decayPoison: 0, decayFear: 0,
   hellfire: 0, hellBurn: 0, hellCrit: 0, hellSplash: 0, hellTargets: 0, summon: 0, summonTier: 0, summonTwice: 0,
   autoHeal: 0, spellHeal: 0, extraCast: 0, trapDmg: 0, trapPoison: 0, trapSlow: 0, trapStun: 0,

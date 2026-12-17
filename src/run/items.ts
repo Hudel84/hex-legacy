@@ -50,6 +50,17 @@ export const SETS: SetDef[] = [
     two: { stats: { lead: 20 } }, three: { stats: { atk: 2, def: 2 }, mods: { dmg: 0.05 } } },
   { id: 'archmage', pieces: ['weapon_crystal_staff', 'cloak_starry_wizard', 'head_mage_hood'],
     two: { stats: { knowledge: 2 } }, three: { mods: { spellDmg: 0.15, mana: 10 } } },
+  // v0.27
+  { id: 'frost', pieces: ['weapon_frost_scimitar', 'chest_glacier_plate', 'head_frost_crown'],
+    two: { stats: { def: 2 } }, three: { mods: { frost: 1, taken: 0.06 } } },
+  { id: 'berserker', pieces: ['weapon_berserker_axe', 'chest_berserker_harness', 'amulet_bloodrage_talisman'],
+    two: { stats: { atk: 2 } }, three: { mods: { dmg: 0.1, lifesteal: 0.06, morale: 0.05 } } },
+  { id: 'shadow', pieces: ['weapon_shadow_kris', 'boots_shadow_step', 'head_assassin_cowl'],
+    two: { mods: { crit: 0.05 } }, three: { mods: { firstStrike: 0.25, critDmg: 0.3 } } },
+  { id: 'storm', pieces: ['offhand_storm_tome', 'ring_storm_band', 'cloak_storm_mantle'],
+    two: { stats: { power: 2 } }, three: { mods: { stormDmg: 0.25, mana: 8 } } },
+  { id: 'dragon', pieces: ['head_dragon_helm', 'offhand_dragon_scale_shield', 'chest_dragon_scale_vest'],
+    two: { mods: { hp: 0.06 } }, three: { stats: { atk: 2 }, mods: { taken: 0.06, burn: 0.1 } } },
 ];
 export const setById = (id: string): SetDef => SETS.find((s) => s.id === id)!;
 
