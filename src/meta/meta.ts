@@ -81,6 +81,9 @@ export const BUILDINGS: BuildingDef[] = [
   // new in v0.18 (Ben 27.11.): the tactics zone before a battle grows from 2 to 3 and 4 columns
   { id: 'warCouncil', icon: 'icon_building_map_room', district: 'center', x: 880, y: 385,
     costs: lv(2, (i) => [{ wood: 45, stone: 35, ore: 10, fame: 30 }, { stone: 110, ore: 35, crystals: 12, fame: 110 }][i]) },
+  // new in v0.28 (Ben 17.12.): trade wood, stone, ore and crystals, 20:1 at level 1 down to 15:1 at level 6
+  { id: 'tradingPost', icon: 'icon_building_trading_post', district: 'center', x: 1265, y: 470,
+    costs: lv(6, (i) => ({ wood: g(30, i, 1.4), stone: g(20, i, 1.4), ore: g(6, i, 1.4, 2), crystals: g(3, i, 1.4, 3) })) },
   // peoples
   { id: 'cathedral', icon: 'icon_building_human_cathedral', district: 'human', x: 420, y: 250, costs: people('seal', 0) },
   { id: 'griffinAerie', icon: 'icon_building_human_griffin_aerie', district: 'human', x: 660, y: 330, costs: people('seal', 1) },
@@ -207,6 +210,23 @@ export function build(id: string): boolean {
   const m = getMeta();
   for (const r of Object.keys(c) as Res[]) m.res[r] -= c[r] ?? 0;
   m.buildings[id] = level(id) + 1;
+  saveMeta();
+  return true;
+}
+
+/** Resources that can be traded at the trading post. */
+export const TRADE_RES: Res[] = ['wood', 'stone', 'ore', 'crystals'];
+/** How many units of a resource buy one unit of another: 20 at level 1, one less per level (15 at level 6). 0 = not built. */
+export const tradeRate = (lvl = level('tradingPost')): number => (lvl ? Math.max(15, 21 - lvl) : 0);
+
+/** Trade at the trading post: pay `n` × rate of `from`, receive `n` of `to`. */
+export function trade(from: Res, to: Res, n: number): boolean {
+  const rate = tradeRate();
+  if (!rate || from === to || n < 1 || !TRADE_RES.includes(from) || !TRADE_RES.includes(to)) return false;
+  const m = getMeta();
+  if (m.res[from] < rate * n) return false;
+  m.res[from] -= rate * n;
+  m.res[to] += n;
   saveMeta();
   return true;
 }
