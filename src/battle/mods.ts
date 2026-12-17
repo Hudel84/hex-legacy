@@ -53,7 +53,7 @@ export interface BaseMods {
   catapult: number;     // from round 2: every round the strongest enemy stack loses this share of its hit points
   firstCrit: number;    // 1 = the first attack of every own stack is a critical hit
   cleanse: number;      // 1 = every second round own stacks lose all harmful effects
-  silence: number;      // the enemy hero cannot cast spells in the first rounds (this many)
+  silence: number;      // enemy stacks cannot use their active abilities in the first rounds (this many)
   steadyAim: number;    // 1 = own shooters can shoot even with an enemy next to them
   // ---- hero talent themes (v0.16, GDD 17.5) ----
   moraleDmg: number;    // extra damage during a morale bonus turn

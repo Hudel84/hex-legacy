@@ -828,7 +828,7 @@ export class Battle {
     const strongest = (list: Stack[]) => list.slice().sort((a, b) => this.power(b) - this.power(a))[0];
     if (r === 1 && m.fogRanged > 0 && foes().some((e) => e.def.ranged)) skill('fog');
     if (r === 1 && m.ambush > 0) skill('ambush');
-    if (r === 1 && m.silence > 0 && this.spellbook(foeSide(side)).length > 0) skill('silence');
+    if (r === 1 && m.silence > 0 && foes().some((x) => this.ability(x))) skill('silence');
     if (r === 1 && m.petrify > 0) {
       const t = strongest(foes().filter((e) => !this.immune(e, 'stun')));
       if (t) { skill('petrify'); this.addStatus(t, 'stun', 1, 1, ev, true); }
@@ -1130,6 +1130,8 @@ export class Battle {
   /** Targets the active ability of `s` may use right now (uids); [s.uid] for self abilities; [] = not usable. */
   abilityTargets(s: Stack): number[] {
     const list = this.abilityTargetsAll(s);
+    // artifact Golden Lock: enemy abilities are sealed in the first rounds
+    if (this.round <= this.mods[foeSide(s.side)].silence) return [];
     // artifact Jar of Fog: blinded shooters cannot use their enemy-targeted abilities in round 1 either
     if (s.def.ranged && this.round <= 1 && this.mods[foeSide(s.side)].fogRanged > 0 && this.ability(s)?.target === 'enemy') return [];
     // taunted: enemy-targeted abilities only on the taunter (if it can be reached at all)
@@ -1396,7 +1398,6 @@ export class Battle {
   /** Can this side's hero cast a spell right now? (once per round, during one of its own stacks' turns) */
   canCast(side: Side): boolean {
     const a = this.active;
-    if (this.round <= this.mods[foeSide(side)].silence) return false;   // artifact Golden Lock
     return !this.winner && !!a && a.side === side && this.castsDone[side] < 1 + this.mods[side].extraCast && this.spellbook(side).length > 0;
   }
 

@@ -44,7 +44,7 @@ for (const [name, mods] of CASES) {
           }
           if (name === 'steadyAim' && att.side === 'player' && e.ranged && b.adjacentEnemies(att).length) fired++;
         }
-        if (e.type === 'cast' && name === 'silence' && e.side === 'enemy' && round <= 2) fail(`${name}: enemy cast in round ${round}`);
+        if (e.type === 'ability' && name === 'silence' && b.stack(e.uid)?.side === 'enemy' && round <= 2) fail(`${name}: enemy ability in round ${round}`);
         if (e.type === 'useItem') firstAttack.size;   // scrolls are not spells of the hero
       }
     };
