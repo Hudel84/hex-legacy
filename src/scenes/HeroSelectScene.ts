@@ -9,7 +9,8 @@ import { heroUnlocked, heroUnlockText } from '../meta/meta';
 import { newRun, setRun } from '../run/state';
 import { loadRunUi, loadHeroPortrait, loadPortrait, img } from '../core/assets';
 import { card, titleStyle, textStyle } from '../ui/widgets';
-import { Button } from '../ui/Button';
+import { Button, toast } from '../ui/Button';
+import { factionOpen } from '../core/demo';
 import { playMusic, playSfx } from '../core/audio';
 import { playVoice } from '../core/voice';
 import { START_THEME, themeById } from '../run/talents';
@@ -33,7 +34,7 @@ export class HeroSelectScene extends Phaser.Scene {
   preload(): void {
     loadRunUi(this);
     img(this, 'ui_hero_select_bg', 'ui/screens/ui_hero_select_bg.webp');
-    for (const h of HEROES) { loadHeroPortrait(this, h.id); for (const u of h.startArmy) loadPortrait(this, u); }
+    for (const h of HEROES.filter((x) => factionOpen(x.faction))) { loadHeroPortrait(this, h.id); for (const u of h.startArmy) loadPortrait(this, u); }
     // start talent icons (v0.18.1)
     for (const id of new Set(Object.values(START_THEME))) { const th = themeById(id); if (th) img(this, `talenticon_${th.icon}`, `icons/talents/icon_talent_${th.icon}.webp`); }
   }
@@ -44,10 +45,23 @@ export class HeroSelectScene extends Phaser.Scene {
     this.add.rectangle(0, 0, w, h, 0x000000, 0.35).setOrigin(0);
     this.add.text(w / 2, 62, t('heroSelect.title'), titleStyle(56)).setOrigin(0.5);
     this.faction = heroById(this.selected).faction;
-    this.tabs = FACTIONS.map((f, i) => new Button(this, w / 2 + (i - (FACTIONS.length - 1) / 2) * 300, 175, t(`faction.${f}`), {
-      width: 290, fontSize: 26, style: f === this.faction ? 'red' : 'wood',
-      onClick: () => { this.faction = f; this.selected = heroesOf(f)[0].id; this.scene.restart({ faction: f, selected: this.selected }); },
-    }));
+    this.tabs = FACTIONS.map((f, i) => {
+      const x = w / 2 + (i - (FACTIONS.length - 1) / 2) * 300;
+      const open = factionOpen(f);
+      const b = new Button(this, x, 175, t(`faction.${f}`), {
+        width: 290, fontSize: 26, style: f === this.faction ? 'red' : 'wood',
+        onClick: () => {
+          if (!open) { playSfx(this, 'ui_error'); toast(this, t('demo.locked')); return; }
+          this.faction = f; this.selected = heroesOf(f)[0].id; this.scene.restart({ faction: f, selected: this.selected });
+        },
+      });
+      // demo: the other peoples are shown, but locked
+      if (!open) {
+        b.setAlpha(0.6);
+        const lock = this.add.image(x + 118, 160, 'ui_icon_lock'); lock.setScale(34 / lock.width).setDepth(2);
+      }
+      return b;
+    });
     // the people passive of the chosen people
     const race = this.add.text(w / 2, 248, `${t(`race.${this.faction}.name`)}: ${t(`race.${this.faction}.desc`)}`,
       { ...textStyle(23, '#9fe0ff', true), align: 'center', wordWrap: { width: 1300 } }).setOrigin(0.5);
@@ -151,6 +165,7 @@ export class HeroSelectScene extends Phaser.Scene {
   }
 
   private start(): void {
+    if (!factionOpen(heroById(this.selected).faction)) return;
     if (!heroUnlocked(this.selected)) this.selected = heroesOf(this.faction)[0].id;
     setRun(newRun(this.selected, undefined, chosenAsc ?? 0));
     this.scene.start('Map');

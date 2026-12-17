@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { DEMO } from '../core/demo';
 import { t } from '../core/i18n';
 import { FONT_BODY, COLOR, VERSION } from '../core/theme';
 import { playMusic } from '../core/audio';
@@ -95,7 +96,7 @@ export class TitleScene extends Phaser.Scene {
 
   private refreshTexts(): void {
     for (const { btn, key } of this.buttons) btn.setLabel(t(key));
-    this.versionText.setText(t('title.version', { version: VERSION }) + (this.game.renderer.type === Phaser.CANVAS ? '  ·  Canvas' : '  ·  WebGL'));
+    this.versionText.setText(t('title.version', { version: VERSION }) + (DEMO ? `  ·  ${t('demo.tag')}` : '') + (this.game.renderer.type === Phaser.CANVAS ? '  ·  Canvas' : '  ·  WebGL'));
   }
 
   private openModal(kind: 'settings' | 'credits'): void {

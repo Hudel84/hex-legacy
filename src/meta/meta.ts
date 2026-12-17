@@ -1,5 +1,6 @@
 // Meta progression ("the city"): resources carried over between runs and permanent buildings.
 // Saved separately from the run in localStorage.
+import { storeKey } from '../core/demo';
 
 export type Res = 'wood' | 'stone' | 'ore' | 'crystals' | 'fame' | 'seal' | 'dust' | 'dew' | 'rune' | 'fang' | 'ash';
 export const RES: Res[] = ['wood', 'stone', 'ore', 'crystals', 'fame', 'seal', 'dust', 'dew', 'rune', 'fang', 'ash'];
@@ -142,7 +143,7 @@ export interface MetaState {
   ascUnlocked?: number;
 }
 
-const KEY = 'hexlegacy.meta.v1';
+const KEY = storeKey('hexlegacy.meta.v1');
 let meta: MetaState | null = null;
 
 function fresh(): MetaState {

@@ -9,6 +9,7 @@ import {
 } from '../meta/meta';
 import { panel, titleStyle, textStyle, resRow, shade } from '../ui/widgets';
 import { Button, toast } from '../ui/Button';
+import { factionOpen } from '../core/demo';
 
 /** The city: spend meta resources on permanent buildings between runs. */
 /** Effect text of a building level: own text per level, or a template for the long buildings. */
@@ -32,7 +33,7 @@ export class CityScene extends Phaser.Scene {
   preload(): void {
     loadRunUi(this);
     img(this, 'city_overview', 'city/city_overview.webp');
-    for (const b of BUILDINGS) img(this, b.icon, `icons/buildings/${b.icon}.webp`);
+    for (const b of BUILDINGS) if (factionOpen(b.district)) img(this, b.icon, `icons/buildings/${b.icon}.webp`);
     sfx(this, 'mus_city', 'audio/music/mus_city.ogg');
   }
 
@@ -80,16 +81,18 @@ export class CityScene extends Phaser.Scene {
 
   private drawBuildings(): void {
     this.layer.removeAll(true);
-    for (const b of BUILDINGS) this.layer.add(this.hotspot(b));
-    for (const d of LOCKED_DISTRICTS) {
+    for (const b of BUILDINGS) if (factionOpen(b.district)) this.layer.add(this.hotspot(b));
+    // demo: the buildings of the other peoples are locked
+    const demoLocked = BUILDINGS.filter((b) => !factionOpen(b.district)).map((b) => ({ id: b.id, x: b.x, y: b.y, demo: true }));
+    for (const d of [...LOCKED_DISTRICTS, ...demoLocked]) {
       const c = this.add.container(d.x, d.y);
       const g = this.add.graphics();
       g.fillStyle(0x000000, 0.6).fillCircle(0, 0, 40);
       const lock = this.add.image(0, -2, 'ui_icon_lock'); lock.setScale(46 / lock.width);
-      const label = this.add.text(0, 52, t(`city.district.${d.id}`), { ...textStyle(20, '#d8ccb0', true), align: 'center' }).setOrigin(0.5, 0);
+      const label = this.add.text(0, 52, 'demo' in d ? t(`building.${d.id}.name`) : t(`city.district.${d.id}`), { ...textStyle(20, '#d8ccb0', true), align: 'center' }).setOrigin(0.5, 0);
       c.add([g, lock, label]);
       c.setSize(90, 90).setInteractive({ useHandCursor: true });
-      c.on('pointerup', () => toast(this, t('city.districtLocked')));
+      c.on('pointerup', () => toast(this, t('demo' in d ? 'demo.locked' : 'city.districtLocked')));
       this.layer.add(c);
     }
   }

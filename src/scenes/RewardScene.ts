@@ -14,6 +14,7 @@ import { loadSpellIcons, spellCard } from '../ui/spellUi';
 import { rollItem, rollConsumable, sellPrice, CONSUMABLES, ITEMS, itemIconKey, type ItemInst } from '../run/items';
 import { globalFloor } from '../run/encounters';
 import { advanceAct, LAST_ACT } from '../run/state';
+import { DEMO, DEMO_LAST_ACT } from '../core/demo';
 import { stashItem, addToBag, equipItem, bagFull, beltFull, addConsumable, slotsFor, heroFaction, equipped } from '../run/state';
 import { withItemTextures, loadItemAssets, itemIcon, itemInfo, itemInfoBlock, consumableIcon, consumableName, consumableDesc, itemName } from '../ui/itemUi';
 import { setCounts } from '../run/items';
@@ -437,6 +438,7 @@ export class RewardScene extends Phaser.Scene {
     save();
     if (node.type === 'boss') {
       // act boss beaten: next act, or after act 3 the final battle against the Void God
+      if (DEMO && run().act >= DEMO_LAST_ACT) { this.scene.start('RunEnd', { won: true, demo: true }); return; }
       if (run().act < LAST_ACT) { advanceAct(); save(); this.scene.start('Act'); }
       else this.scene.start('Act', { final: true });
       return;

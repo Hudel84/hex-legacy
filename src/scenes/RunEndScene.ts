@@ -13,8 +13,9 @@ import { Button } from '../ui/Button';
 /** End of a run: act cleared (demo end) or army defeated. The save is cleared. */
 export class RunEndScene extends Phaser.Scene {
   private won = false;
+  private demo = false;
   constructor() { super('RunEnd'); }
-  init(data: { won: boolean }): void { this.won = data.won; }
+  init(data: { won: boolean; demo?: boolean }): void { this.won = data.won; this.demo = !!data.demo; }
 
   preload(): void {
     img(this, 'ui_victory_screen', 'ui/screens/ui_victory_screen.webp');
@@ -27,12 +28,12 @@ export class RunEndScene extends Phaser.Scene {
     const r = run();
     this.add.image(w / 2, h / 2, this.won ? 'ui_victory_screen' : 'ui_defeat_screen').setDisplaySize(w, h);
     this.add.rectangle(0, 0, w, h, 0x000000, 0.35).setOrigin(0);
-    this.add.text(w / 2, 150, t(this.won ? 'runEnd.won' : 'runEnd.lost'), titleStyle(80, this.won ? '#f3d48a' : '#e8c8c0')).setOrigin(0.5);
+    this.add.text(w / 2, 150, t(this.demo ? 'demo.endTitle' : this.won ? 'runEnd.won' : 'runEnd.lost'), titleStyle(80, this.won ? '#f3d48a' : '#e8c8c0')).setOrigin(0.5);
     // floors over all acts (13 per act, the final battle counts as one more), loot, fame, production of the city
     const end = runEndGain(this.won, r);
     const floor = end.floor;
     const lines = [
-      t(this.won ? 'runEnd.wonText' : 'runEnd.lostText', { floor }),
+      this.demo ? t('demo.endText') : t(this.won ? 'runEnd.wonText' : 'runEnd.lostText', { floor }),
       '',
       t('runEnd.stats', { battles: r.battlesWon, level: r.level, gold: r.gold }),
     ];
@@ -46,7 +47,7 @@ export class RunEndScene extends Phaser.Scene {
     const m = getMeta();
     m.runs++; if (this.won) m.wins++; m.bestFloor = Math.max(m.bestFloor, floor);
     const asc = ascOf(r);
-    const newAsc = this.won ? unlockAscension(asc) : null;
+    const newAsc = this.won && !this.demo ? unlockAscension(asc) : null;
     saveMeta();
     if (asc > 0) this.add.existing(ascBadge(this, w / 2, 235, asc, 26));
     if (newAsc) this.add.text(w / 2, 700, t('asc.unlocked', { n: newAsc }), titleStyle(34, '#ff9a7a')).setOrigin(0.5);
